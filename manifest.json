@@ -1,0 +1,18 @@
+{
+  "name": "HRD Simulator — Office Chaos",
+  "short_name": "HRD Simulator",
+  "description": "Game simulasi komedi wawancara kerja HRD di PT Maju Jaya.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#16264c",
+  "theme_color": "#16264c",
+  "icons": [
+    {
+      "src": "assets/ui/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
