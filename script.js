@@ -1,1151 +1,660 @@
-(function () {
-  "use strict";
-
-  var SAVE_KEY = "hrdsim_office_chaos_save_v1";
-  var SET_KEY = "hrdsim_office_chaos_settings_v1";
-
-  /* =====================================================
-     PENYIMPANAN (localStorage, aman bila diblokir)
-     ===================================================== */
-  function readJSON(key) {
-    try {
-      var raw = window.localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) { return null; }
+const CANDIDATE_POOL = [
+  {
+    name: "Claire",
+    role: "Senior Business Analyst",
+    img: "assets/characters/claire/claire_normal.png",
+    outfitColor: "#16264c",
+    quote: "Saya lulusan Harvard dan 5 tahun di Google, gaji 15 juta itu standar buat saya!",
+    cvClaim: "S1 Harvard & 5 Thn Google",
+    expectedSalary: 15000000,
+    fairSalary: 8000000,
+    isFake: true,
+    auditNote: "🚨 PALSU! Tidak tahu letak Harvard & di Google cuma pakai Google Search!",
+    productivity: -1500000
+  },
+  {
+    name: "Budi",
+    role: "IT & Server Supervisor",
+    img: "assets/characters/budi/budi_normal.png",
+    outfitColor: "#475569",
+    quote: "Pengalaman saya 8 tahun pegang server raksasa, Pak! Dijamin aman!",
+    cvClaim: "Pengalaman IT 8 Tahun",
+    expectedSalary: 12000000,
+    fairSalary: 7500000,
+    isFake: true,
+    auditNote: "🚨 PALSU! Umurnya baru 23 tahun & panik saat ditanya perintah dasar jaringan!",
+    productivity: -1200000
+  },
+  {
+    name: "Rina",
+    role: "Product Strategist",
+    img: "assets/characters/rina/rina_normal.png",
+    outfitColor: "#2563eb",
+    quote: "Portofolio saya terbukti menaikkan omzet 40%. Saya minta gaji sesuai hasil kerja.",
+    cvClaim: "S2 Cum Laude & Portofolio Nyata",
+    expectedSalary: 16000000,
+    fairSalary: 13500000,
+    isFake: false,
+    auditNote: "✅ ASLI & JENIUS! Portofolio terverifikasi, mampu mencetak profit besar!",
+    productivity: 4500000
+  },
+  {
+    name: "Dewi (Titipan)",
+    role: "Staff Administrasi / Finance",
+    img: "assets/characters/dewi/dewi_normal.png",
+    outfitColor: "#ec4899",
+    quote: "Maaf Pak/Bu, saya disuruh Paman Direktur melamar ke sini... saya siap belajar.",
+    cvClaim: "Lulusan SMA & Rekomendasi Direktur",
+    expectedSalary: 6500000,
+    fairSalary: 4200000,
+    isFake: false,
+    auditNote: "✅ JUJUR & RAJIN! Cocok mulai dari Tawaran Ketat (Posisi Magang/Admin).",
+    productivity: 2000000
+  },
+  {
+    name: "Pak Direktur",
+    role: "Konsultan Eksekutif",
+    img: "assets/characters/supporting/direktur_normal.png",
+    outfitColor: "#b91c1c",
+    quote: "Saya meninjau kinerja divisi HRD hari ini. Pastikan anggaran dan kualitas SDM terjaga!",
+    cvClaim: "Inspeksi Manajemen Pusat",
+    expectedSalary: 10000000,
+    fairSalary: 10000000,
+    isFake: false,
+    auditNote: "✅ VIP DIREKSI! Menyetujui anggaran operasional menambah bonus reputasi!",
+    productivity: 3500000
   }
-  function writeJSON(key, value) {
-    try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* diabaikan */ }
-  }
-  function removeKey(key) {
-    try { window.localStorage.removeItem(key); } catch (e) { /* diabaikan */ }
-  }
+];
 
-  /* =====================================================
-     SOUND MANAGER — 100% Web Audio API (tanpa file mp3)
-     ===================================================== */
-  var SoundManager = (function () {
-    var enabled = true;
-    var unlocked = false;
-    var ctx = null;
-    var master = null;
-    var bgmTimer = null;
-    var bgmStep = 0;
-    var STEP_MS = 440;
+const WAYPOINTS = {
+  door: { x: 14, y: 73 },
+  chairs: [
+    { x: 25, y: 47 },
+    { x: 30, y: 41 },
+    { x: 35, y: 35 },
+    { x: 40, y: 29 }
+  ],
+  hrdDesk: { x: 54, y: 55 },
+  workDesks: [
+    { x: 67, y: 37 },
+    { x: 76, y: 46 },
+    { x: 65, y: 64 },
+    { x: 75, y: 72 }
+  ]
+};
 
-    var MELODY = [
-      659, 0, 784, 0, 880, 784, 0, 659,
-      587, 0, 659, 0, 784, 659, 0, 587,
-      523, 0, 587, 659, 0, 587, 523, 0,
-      587, 0, 784, 0, 659, 0, 587, 0
-    ];
-    var BASS = [130.81, 110.0, 87.31, 98.0];
+const UPGRADES = [
+  { id: "coffee", name: "☕ Mesin Kopi Premium", desc: "Pelamar lebih sabar menunggu (+30% waktu antre)", cost: 4000000, bought: false },
+  { id: "ai_cv", name: "🤖 Software Audit CV Otomatis", desc: "Otomatis membongkar CV palsu tanpa biaya audit", cost: 7500000, bought: false },
+  { id: "lounge", name: "🛋️ Ruang Tunggu Eksekutif", desc: "Pendapatan harian kantor naik +Rp 2.500.000", cost: 10000000, bought: false }
+];
 
-    function getCtx() {
-      if (!ctx) {
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) { return null; }
-        ctx = new AC();
-        master = ctx.createGain();
-        master.gain.value = 0.8;
-        master.connect(ctx.destination);
-      }
-      if (ctx.state === "suspended") { ctx.resume(); }
-      return ctx;
+const DAYS = ["SENIN", "SELASA", "RABU", "KAMIS", "JUMAT", "SABTU"];
+
+let state = {
+  day: 1,
+  minutes: 8 * 60,
+  speed: 1,
+  money: 50000000,
+  rating: 4.0,
+  xp: 25,
+  ticketCounter: 101,
+  queue: [],
+  activeTicket: null,
+  walkers: [],
+  employees: [
+    { name: "Sari (Admin HR)", role: "Staff HR", salary: 4500000, productivity: 2200000 }
+  ],
+  soundOn: true
+};
+
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+
+function playTone(freq, type = "sine", duration = 0.12) {
+  if (!state.soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new AudioCtx();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch (e) {}
+}
+
+function formatRp(num) {
+  return "Rp " + Math.round(num).toLocaleString("id-ID");
+}
+
+function spawnFloatingMoney(x, y, amount) {
+  const layer = document.getElementById("floating-fx-layer");
+  const el = document.createElement("div");
+  const isPlus = amount >= 0;
+  el.className = `floating-money ${isPlus ? "plus" : "minus"}`;
+  el.style.left = `${x}%`;
+  el.style.top = `${y - 8}%`;
+  el.textContent = `${isPlus ? "+" : ""}${formatRp(amount)}`;
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 1400);
+}
+
+function createWalkerElement(walker) {
+  const layer = document.getElementById("walkers-layer");
+  const el = document.createElement("div");
+  el.className = "npc-walker";
+  el.id = `walker-${walker.id}`;
+  el.style.left = `${walker.x}%`;
+  el.style.top = `${walker.y}%`;
+  el.innerHTML = `
+    <div class="walker-bubble" id="bubble-${walker.id}">${walker.bubble}</div>
+    <div class="walker-body-wrap">
+      <div class="walker-head">
+        <img src="${walker.img}" onerror="this.src='assets/characters/claire/claire_normal.png'" alt="${walker.name}" />
+      </div>
+      <div class="walker-torso" style="background:${walker.outfitColor}"></div>
+      <div class="walker-legs">
+        <div class="walker-leg leg-left"></div>
+        <div class="walker-leg leg-right"></div>
+      </div>
+    </div>
+    <div class="walker-shadow"></div>
+    <div class="walker-nametag">${walker.name}</div>
+  `;
+
+  el.onclick = () => {
+    if (walker.mode === "waiting" || walker.mode === "interviewing") {
+      openDossier(walker.id);
     }
-
-    function tone(freq, start, dur, type, vol, endFreq) {
-      var c = getCtx();
-      if (!c) { return; }
-      var osc = c.createOscillator();
-      var g = c.createGain();
-      osc.type = type || "sine";
-      osc.frequency.setValueAtTime(freq, start);
-      if (endFreq) { osc.frequency.exponentialRampToValueAtTime(endFreq, start + dur); }
-      g.gain.setValueAtTime(0.0001, start);
-      g.gain.exponentialRampToValueAtTime(vol, start + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-      osc.connect(g);
-      g.connect(master);
-      osc.start(start);
-      osc.stop(start + dur + 0.05);
-    }
-
-    var SYNTH = {
-      click: function (t) { tone(900, t, 0.06, "square", 0.12, 600); },
-      notify: function (t) {
-        tone(1319, t, 0.55, "sine", 0.25);
-        tone(1976, t, 0.45, "sine", 0.12);
-        tone(2637, t, 0.3, "sine", 0.06);
-      },
-      shock: function (t) {
-        tone(247, t, 0.2, "sawtooth", 0.2);
-        tone(233, t + 0.24, 0.2, "sawtooth", 0.2);
-        tone(175, t + 0.48, 0.8, "sawtooth", 0.24, 160);
-        tone(60, t + 0.48, 0.5, "sine", 0.3, 40);
-      },
-      comedy: function (t) {
-        tone(300, t, 0.3, "sine", 0.3, 800);
-        tone(800, t + 0.3, 0.3, "sine", 0.25, 250);
-        tone(392, t + 0.65, 0.18, "triangle", 0.2);
-        tone(330, t + 0.85, 0.35, "triangle", 0.2, 262);
-      },
-      accept: function (t) {
-        tone(120, t, 0.25, "sine", 0.5, 40);
-        tone(523, t + 0.1, 0.14, "triangle", 0.2);
-        tone(659, t + 0.22, 0.14, "triangle", 0.2);
-        tone(784, t + 0.34, 0.3, "triangle", 0.22);
-      },
-      reject: function (t) {
-        tone(120, t, 0.25, "sine", 0.5, 40);
-        tone(196, t + 0.1, 0.25, "sawtooth", 0.16, 120);
-        tone(147, t + 0.34, 0.45, "sawtooth", 0.16, 90);
-      },
-      fanfare: function (t) {
-        var notes = [523, 659, 784, 1047];
-        var times = [0, 0.15, 0.3, 0.45];
-        for (var i = 0; i < notes.length; i++) {
-          var d = i === notes.length - 1 ? 0.9 : 0.16;
-          tone(notes[i], t + times[i], d, "square", 0.12);
-          tone(notes[i] * 2, t + times[i], d, "triangle", 0.08);
-        }
-        tone(392, t + 0.45, 0.9, "triangle", 0.12);
-      },
-      fail: function (t) {
-        var notes = [392, 370, 349, 311];
-        var times = [0, 0.32, 0.64, 0.96];
-        var durs = [0.28, 0.28, 0.28, 0.9];
-        for (var i = 0; i < notes.length; i++) {
-          tone(notes[i], t + times[i], durs[i], "sawtooth", 0.14, notes[i] * 0.94);
-        }
-      }
-    };
-
-    function play(name) {
-      if (!enabled) { return; }
-      var c = getCtx();
-      if (!c || !SYNTH[name]) { return; }
-      SYNTH[name](c.currentTime + 0.01);
-    }
-
-    function bgmStepPlay() {
-      var c = getCtx();
-      if (!c || !enabled) { return; }
-      var t = c.currentTime + 0.02;
-      var i = bgmStep % MELODY.length;
-      var chord = Math.floor(i / 8) % BASS.length;
-      if (MELODY[i]) { tone(MELODY[i], t, 0.34, "triangle", 0.05); }
-      if (i % 4 === 0) { tone(BASS[chord], t, 0.7, "sine", 0.09); }
-      bgmStep++;
-    }
-
-    function stopBgm() {
-      if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
-    }
-
-    function startBgm() {
-      if (!enabled || !unlocked || bgmTimer) { return; }
-      bgmStep = 0;
-      bgmStepPlay();
-      bgmTimer = setInterval(bgmStepPlay, STEP_MS);
-    }
-
-    function unlock() {
-      if (unlocked) { return; }
-      unlocked = true;
-      getCtx();
-      startBgm();
-    }
-
-    function setEnabled(value) {
-      enabled = value;
-      if (!enabled) { stopBgm(); }
-      else if (unlocked) { getCtx(); startBgm(); }
-    }
-
-    document.addEventListener("visibilitychange", function () {
-      if (document.hidden) { stopBgm(); }
-      else if (enabled && unlocked) { startBgm(); }
-    });
-    ["pointerdown", "touchstart", "keydown"].forEach(function (evt) {
-      document.addEventListener(evt, unlock, { once: true, passive: true });
-    });
-
-    return {
-      play: play,
-      setEnabled: setEnabled,
-      isEnabled: function () { return enabled; },
-      unlock: unlock
-    };
-  })();
-
-  /* =====================================================
-     KARAKTER & EKSPRESI
-     ===================================================== */
-  var CHARS = {
-    claire: { name: "Claire", dir: "assets/characters/claire/", normal: "claire_normal.png", multi: true },
-    budi: { name: "Budi", dir: "assets/characters/budi/", normal: "budi_normal.png" },
-    rina: { name: "Rina", dir: "assets/characters/rina/", normal: "rina_normal.png" },
-    dewi: { name: "Dewi", dir: "assets/characters/dewi/", normal: "dewi_normal.png" },
-    direktur: { name: "Direktur", dir: "assets/characters/supporting/", normal: "direktur_normal.png" }
   };
-  var CLAIRE_EXPR = { normal: 1, nervous: 1, shy: 1, annoyed: 1, surprised: 1 };
 
-  var EXPR = {
-    normal: "😐 Santai", nervous: "😰 Gugup", shy: "😳 Malu", annoyed: "😠 Kesal",
-    surprised: "😱 Kaget", thinking: "🤔 Berpikir", happy: "😊 Senang", proud: "😎 Percaya Diri",
-    sweat: "😅 Berkeringat", worried: "😟 Cemas", serious: "😤 Tegas", impressed: "🤩 Terkesan"
+  layer.appendChild(el);
+  walker.el = el;
+}
+
+function setWalkerDestination(walker, destX, destY, onArrive) {
+  walker.targetX = destX;
+  walker.targetY = destY;
+  walker.onArrive = onArrive;
+}
+
+function updateWalkerBubble(walker, text) {
+  walker.bubble = text;
+  const b = document.getElementById(`bubble-${walker.id}`);
+  if (b) b.textContent = text;
+}
+
+function spawnApplicant() {
+  if (state.queue.length >= 4) return;
+
+  const occupiedChairs = state.queue.map((q) => q.chairIndex);
+  let freeChairIndex = [0, 1, 2, 3].find((idx) => !occupiedChairs.includes(idx));
+  if (freeChairIndex === undefined) return;
+
+  const template = CANDIDATE_POOL[Math.floor(Math.random() * CANDIDATE_POOL.length)];
+  const maxPatience = UPGRADES[0].bought ? 130 : 100;
+  const id = state.ticketCounter++;
+
+  const ticket = {
+    id,
+    ...template,
+    chairIndex: freeChairIndex,
+    patience: maxPatience,
+    maxPatience,
+    audited: UPGRADES[1].bought
   };
-  var SHAKE = { nervous: 1, annoyed: 1, sweat: 1, worried: 1 };
-  var SWEATY = { nervous: 1, sweat: 1, worried: 1 };
-  var JUMPY = { surprised: 1, happy: 1, impressed: 1 };
 
-  function normalSrc(char) { return CHARS[char].dir + CHARS[char].normal; }
-  function spriteSrc(char, expr) {
-    var c = CHARS[char];
-    if (c.multi && CLAIRE_EXPR[expr]) { return c.dir + "claire_" + expr + ".png"; }
-    return normalSrc(char);
-  }
+  const walker = {
+    id,
+    name: template.name,
+    img: template.img,
+    outfitColor: template.outfitColor,
+    productivity: template.productivity,
+    x: WAYPOINTS.door.x,
+    y: WAYPOINTS.door.y,
+    targetX: WAYPOINTS.door.x,
+    targetY: WAYPOINTS.door.y,
+    mode: "waiting",
+    bubble: ticket.audited ? (ticket.isFake ? "🚨" : "✅") : "📋",
+    workTimer: 0,
+    el: null
+  };
 
-  /* =====================================================
-     DATA EPISODE
-     ===================================================== */
-  var EPISODES = [
-    {
-      id: 1, badge: "EPISODE 1: The Fake Harvard", short: "The Fake Harvard", cand: "claire", startChar: "claire",
-      evLabel: "Bukti Kebohongan", evTitle: "Bukti yang berhasil ditemukan",
-      desc: "Claire dengan CV Harvard dan Google.",
-      cv: [
-        { k: "Nama", v: "Claire" },
-        { k: "Posisi", v: "Senior Business Analyst" },
-        { k: "Pendidikan", v: "S1 Harvard University", flag: 0, hint: "Petunjuk: jawaban soal kuliah Harvard pasti seru. Coba tanya pengalaman kuliahnya!" },
-        { k: "Pengalaman", v: "5 Tahun di Google", flag: 2, hint: "Petunjuk: 5 tahun di Google? Korek proyek terbesarnya!" },
-        { k: "Bahasa Inggris", v: "Advanced", flag: 1, hint: "Petunjuk: 'Advanced'? Minta dia menjelaskan pencapaian dalam Bahasa Inggris!" },
-        { k: "Gaji Diminta", v: "Rp 15.000.000/bulan" }
-      ],
-      intro: [
-        { s: "hrd", e: "normal", t: "(Batin HRD) Claire, Senior Business Analyst. CV-nya kinclong banget... saking kinclongnya, mata saya sampai butuh kacamata hitam." },
-        { s: "claire", e: "normal", t: "Selamat pagi, Pak/Bu HRD! Saya Claire, lulusan Harvard, lima tahun di Google. Biasa, rapat sama CEO sudah seperti arisan keluarga bagi saya!" },
-        { s: "hrd", t: "(Batin HRD) Percaya diri tingkat dewa. Tinggal dibuktikan: ini lulusan Harvard beneran, atau lulusan 'Harvard-Harvard-an'? Waktunya interogasi!" }
-      ],
-      questions: [
-        { label: "Ceritakan pengalaman kuliah Anda di Harvard.", ev: true, sfx: "comedy", found: "Salah menyebut lokasi & jurusan Harvard",
-          lines: [
-            { s: "claire", e: "nervous", t: "Oh, Harvard! Seru banget itu... kampusnya di Cambridge, Texas. Eh, Kalimantan? Maksud saya... Boston, deket Monas! Jurusan saya Teknik... Sastra... Hukum Perikanan Bisnis!" },
-            { s: "hrd", t: "(Batin HRD) Cambridge itu di Massachusetts, bukan Texas. Dan 'Hukum Perikanan Bisnis'? Bahkan ikan lele pun kebingungan." }
-          ] },
-        { label: "Bisa jelaskan pencapaian Anda dalam Bahasa Inggris?", ev: true, sfx: "comedy", found: "Bahasa Inggris berantakan & campur Bahasa Indonesia",
-          lines: [
-            { s: "claire", e: "shy", t: "Ehm... Yes, I am have made the sales... naik! Very naik! Omset-nya like... terbang to the langit, gitu. Thank you very banyak, ya!" },
-            { s: "hrd", t: "(Batin HRD) Level 'Advanced'? Ini lebih ke 'Advance-Dikit-Doang'. Grammar-nya lagi demo di jalan raya." }
-          ] },
-        { label: "Apa proyek terbesar Anda selama 5 tahun di Google?", ev: true, sfx: "comedy", found: "Mengaku 5 tahun 'di Google' hanya memakai Google Search",
-          lines: [
-            { s: "claire", e: "annoyed", t: "Duh, kok kepo banget sih! Oke, oke... proyek terbesar saya ya... sering banget pakai Google Search. Tiap hari! Lima tahun nonstop! Itu juga kontribusi, kan?!" },
-            { s: "hrd", t: "(Batin HRD) Jadi 'lima tahun di Google' maksudnya lima tahun mengetik di kolom pencarian. Pengalaman kerja yang... sangat berpengguna." }
-          ] },
-        { label: "Apakah Anda membawa sertifikat kelulusan dan surat referensi asli?", ev: false, sfx: "shock", found: "Panik saat diminta sertifikat & surat referensi asli",
-          lines: [
-            { s: "claire", e: "surprised", t: "HAH?! Sertifikat?! Surat referensi?! Anu... ketinggalan di rumah! Eh, dimakan kucing! Eh, ikut hanyut waktu banjir kemarin!" },
-            { s: "hrd", t: "(Batin HRD) Tiga alasan dalam satu napas. Itu bukan alasan, itu menu paket hemat. Kebohongannya sudah terkonfirmasi kuat." }
-          ] }
-      ],
-      rule: function (kind, c) {
-        if (kind === "reject") {
-          if (c.ev === 0) { return "D"; }
-          if (c.ev >= 3 || (c.q4 && c.ev >= 2)) { return "C"; }
-          return "B";
+  createWalkerElement(walker);
+  const chairPos = WAYPOINTS.chairs[freeChairIndex];
+  setWalkerDestination(walker, chairPos.x, chairPos.y, () => {
+    updateWalkerBubble(walker, ticket.audited ? (ticket.isFake ? "🚨" : "✅") : "⏳");
+  });
+
+  state.queue.push(ticket);
+  state.walkers.push(walker);
+  playTone(580, "triangle", 0.1);
+  renderQueue();
+}
+
+function animateWalkers() {
+  if (state.speed > 0) {
+    const moveStep = 0.24 * state.speed;
+
+    state.walkers.forEach((w) => {
+      const dx = w.targetX - w.x;
+      const dy = w.targetY - w.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 0.4) {
+        w.x += (dx / dist) * Math.min(moveStep, dist);
+        w.y += (dy / dist) * Math.min(moveStep, dist);
+
+        if (w.el) {
+          w.el.classList.add("is-walking");
+          w.el.classList.remove("is-working");
+          if (dx < -0.1) w.el.classList.add("facing-left");
+          else if (dx > 0.1) w.el.classList.remove("facing-left");
+          w.el.style.left = `${w.x}%`;
+          w.el.style.top = `${w.y}%`;
         }
-        return c.ev >= 2 ? "D" : "A";
-      },
-      endings: {
-        A: { title: "Korban Pencitraan", sd: -30, rd: -40, expr: "normal", sfx: "fail",
-          reaction: "Claire: \"Terima kasih, Pak/Bu! Saya janji kerja keras... atau minimal kerja keras mencari tutorial YouTube.\"",
-          evalText: "Anda menerima Claire padahal bukti kebohongannya hampir tidak digali. Seminggu kemudian, laporan analisisnya berisi 'Hasil Pencarian Google' lengkap dengan iklan. PT Maju Jaya tertipu berat dan reputasinya anjlok." },
-        B: { title: "Insting HRD Tajam", sd: 20, rd: 15, expr: "annoyed", sfx: "notify",
-          reaction: "Claire: \"Hmph! Perusahaan ini nggak punya selera! Saya pergi... tapi kalau ada lowongan jadi influencer, kabari ya.\"",
-          evalText: "Insting Anda tajam. Dengan bukti yang ada, Anda menolak kandidat yang terindikasi tidak jujur. Belum sempurna, tapi PT Maju Jaya aman dan reputasi naik." },
-        C: { title: "Detektif HRD Legendaris", sd: 40, rd: 30, expr: "surprised", sfx: "fanfare",
-          reaction: "Claire: \"A-anu... saya baru ingat ada arisan! Permisi!\" (kabur sambil menabrak pintu, lalu kembali untuk mengambil sepatunya)",
-          evalText: "Kasus tertutup! Semua kebohongan Claire terbongkar dan ia kehabisan kata-kata. Rekruter lain pun membicarakan Anda di grup WhatsApp HRD. Reputasi PT Maju Jaya sempurna." },
-        D: { title: "HRD Asal-Asalan / Tidak Profesional", sd: -25, rd: -30, expr: "nervous", sfx: "fail",
-          reaction: "Claire: \"Lho? Sudah? Gitu doang? ... Eh, ya sudah, saya senang-senang saja.\"",
-          evalText: "Keputusan Anda tidak berdasarkan fakta: menolak tanpa wawancara, atau sengaja meloloskan penipu padahal buktinya sudah terang benderang. HRD macam apa ini? Reputasi PT Maju Jaya tercoreng." }
-      }
-    },
-    {
-      id: 2, badge: "EPISODE 2: The Experience Mystery", short: "The Experience Mystery", cand: "budi", startChar: "budi",
-      evLabel: "Kejanggalan", evTitle: "Kejanggalan yang berhasil dibongkar",
-      desc: "Budi, supervisor IT dengan 8 tahun pengalaman.",
-      cv: [
-        { k: "Nama", v: "Budi" },
-        { k: "Posisi", v: "IT & Operations Supervisor" },
-        { k: "Pendidikan", v: "S1 Teknik Informatika", flag: 0, hint: "Petunjuk: tes pemahaman dasarnya. Istilah teknis paling gampang membongkar." },
-        { k: "Pengalaman", v: "8 Tahun", flag: 2, hint: "Petunjuk: 8 tahun? Cek tahun lulus dan umurnya!" },
-        { k: "Keahlian", v: "Manajemen Server & Tim", flag: 1, hint: "Petunjuk: tanya nama proyek di kantor lamanya." },
-        { k: "Gaji Diminta", v: "Rp 12.000.000/bulan" }
-      ],
-      intro: [
-        { s: "hrd", e: "normal", t: "(Batin HRD) Budi, IT & Operations Supervisor, pengalaman 8 tahun. Tapi wajahnya kok masih seperti anak magang yang baru dapat ID card." },
-        { s: "budi", e: "proud", t: "Selamat siang, Pak/Bu! Delapan tahun saya jagain server. Servernya sayang sama saya, saya juga sayang sama servernya." },
-        { s: "hrd", t: "(Batin HRD) Ada yang janggal. Saatnya cek apakah pengalamannya sepanjang ceritanya." }
-      ],
-      questions: [
-        { label: "Jelaskan istilah teknis dasar: apa itu server dan router?", ev: true, sfx: "comedy", found: "Gagal menjelaskan istilah teknis dasar",
-          lines: [
-            { s: "budi", e: "nervous", t: "Server itu... tempat makan, kan? Router itu... yang bikin kayu rata! Eh, itu serut. Maksud saya, yang di tembok itu, yang kedip-kedip!" },
-            { s: "hrd", t: "(Batin HRD) Supervisor IT 8 tahun yang menukar router dengan alat tukang kayu. Baterai logikanya mungkin habis." }
-          ] },
-        { label: "Apa nama proyek terbesar Anda di kantor lama?", ev: true, sfx: "comedy", found: "Nama proyek & kantor lama ngawur",
-          lines: [
-            { s: "budi", e: "sweat", t: "Proyek... 'Project X'! Eh, 'Operasi Matahari'! Pokoknya kantornya PT... eh, CV... ya, yang itu, yang di sebelah warung bakso!" },
-            { s: "hrd", t: "(Batin HRD) Nama kantor lamanya berubah tiga kali dalam satu kalimat. Keringatnya sudah mirip shower." }
-          ] },
-        { label: "Tahun berapa Anda lulus kuliah, dan berapa umur Anda sekarang?", ev: true, sfx: "comedy", found: "Umur 23 tahun tidak cocok dengan 8 tahun pengalaman",
-          lines: [
-            { s: "budi", e: "worried", t: "Lulus... tahun kemarin. Eh, tahun depan! Umur saya 23, tapi... saya mulai kerja sejak SD. Anak berbakat, Pak/Bu!" },
-            { s: "hrd", t: "(Batin HRD) Umur 23, pengalaman 8 tahun. Berarti mulai kerja umur 15, sambil kuliah entah kapan. Matematika yang tidak matematik." }
-          ] },
-        { label: "Kalau server mati jam 3 pagi, apa langkah pertama Anda?", ev: false, sfx: "shock", found: "Prosedur darurat ngawur: cabut kabel lalu berdoa",
-          lines: [
-            { s: "budi", e: "surprised", t: "Hah?! Jam tiga pagi?! Langkah pertama... bangunin ibu saya! Eh, restart! Cabut kabelnya, colok lagi, doa bareng!" },
-            { s: "hrd", t: "(Batin HRD) Prosedur darurat: cabut kabel dan berdoa. Itu bukan SOP, itu ritual. Kebohongannya terkonfirmasi." }
-          ] }
-      ],
-      rule: function (kind, c) {
-        if (kind === "reject") {
-          if (c.ev === 0) { return "D"; }
-          if (c.ev >= 3 || (c.q4 && c.ev >= 2)) { return "C"; }
-          return "B";
+      } else {
+        if (w.el) {
+          w.el.classList.remove("is-walking");
+          if (w.mode === "working") w.el.classList.add("is-working");
         }
-        return c.ev >= 2 ? "D" : "A";
-      },
-      endings: {
-        A: { title: "Sistem Kantor Kacau", sd: -30, rd: -35, expr: "nervous", sfx: "fail",
-          reaction: "Budi: \"Siap, Pak/Bu! Saya langsung cek servernya... sebentar, yang mana ya?\"",
-          evalText: "Budi diterima tanpa dicek. Hari pertama, ia mencabut kabel server 'biar hemat listrik'. Seluruh kantor offline, printer ikut mogok, dan absensi fingerprint berubah jadi absensi tebak-tebakan." },
-        B: { title: "Insting Mulai Terasah", sd: 20, rd: 15, expr: "sweat", sfx: "notify",
-          reaction: "Budi: \"Saya pamit... tapi saya masih bisa jadi admin grup WhatsApp, kan?\"",
-          evalText: "Anda mencium kejanggalan di CV '8 tahun' itu dan menolak. Belum semua terbongkar, tapi kantor selamat dari insiden server tak berdosa." },
-        C: { title: "Auditor Pengalaman Legendaris", sd: 40, rd: 30, expr: "worried", sfx: "fanfare",
-          reaction: "Budi: \"Baik, Pak/Bu... saya mengaku. Pengalaman saya 8 jam, bukan 8 tahun. Itu pun 6 jamnya nonton tutorial.\"",
-          evalText: "Ketiga kejanggalan terbongkar rapi: istilah dasar, nama proyek, dan umur. Budi mengaku jujur, dan Anda dijuluki 'HRD yang tidak bisa dibohongi' oleh seluruh divisi IT." },
-        D: { title: "HRD Asal-Asalan / Tidak Profesional", sd: -25, rd: -30, expr: "normal", sfx: "fail",
-          reaction: "Budi: \"Lho, sudah selesai? Saya belum sempat jelasin apa-apa... ya sudah, saya pulang.\"",
-          evalText: "Anda menolak tanpa wawancara, atau meloloskan kandidat padahal kebohongannya sudah jelas. Keputusan tanpa dasar seperti ini membuat reputasi PT Maju Jaya tercoreng." }
+        if (w.onArrive) {
+          const cb = w.onArrive;
+          w.onArrive = null;
+          cb();
+        }
       }
-    },
-    {
-      id: 3, badge: "EPISODE 3: Salary Expectation", short: "Salary Expectation", cand: "rina", startChar: "rina",
-      evLabel: "Kemampuan Teruji", evTitle: "Kemampuan yang berhasil dibuktikan",
-      desc: "Rina, kandidat jenius dengan gaji tinggi.",
-      cv: [
-        { k: "Nama", v: "Rina" },
-        { k: "Posisi", v: "Product Strategist" },
-        { k: "Pendidikan", v: "S2 Manajemen Bisnis (Cum Laude)", flag: 0, hint: "Petunjuk: uji dengan studi kasus bisnis nyata." },
-        { k: "Pengalaman", v: "4 Tahun & Portofolio Terbukti", flag: 1, hint: "Petunjuk: minta bukti portofolio yang bisa diverifikasi." },
-        { k: "Bahasa Inggris", v: "Fasih" },
-        { k: "Gaji Diminta", v: "Rp 18.000.000/bulan", sub: "Catatan: anggaran standar posisi ini Rp 12.000.000", flag: 3, hint: "Petunjuk: gaji melewati anggaran. Coba negosiasi bonus berbasis target." }
-      ],
-      intro: [
-        { s: "hrd", e: "normal", t: "(Batin HRD) Rina, Product Strategist, S2 Cum Laude. Auranya seperti kopi kualitas terbaik: kuat, mahal, dan jelas bukan kopi sachet." },
-        { s: "rina", e: "proud", t: "Selamat siang. Saya datang bukan untuk basa-basi, tapi untuk menaikkan profit perusahaan Anda. Dan ya, saya tidak mau dibayar murah." },
-        { s: "hrd", t: "(Batin HRD) Gaji yang diminta Rp 18 juta, anggaran cuma Rp 12 juta. Ada selisih Rp 6 juta yang sedang menatap saya dengan tajam." }
-      ],
-      questions: [
-        { label: "Studi kasus: penjualan kantin kantor turun 30%. Strategi Anda?", ev: true, sfx: "notify", found: "Studi kasus bisnis dijawab sangat tajam",
-          lines: [
-            { s: "rina", e: "thinking", t: "Pertama, saya cek datanya: jam sepi dan menu yang tidak laku. Lalu buat paket 'Makan Siang Hemat Rapat' dan pre-order lewat aplikasi. Turun 30% itu masalah antrean, bukan rasa." },
-            { s: "hrd", t: "(Batin HRD) Jawabannya runtut, tajam, tanpa 'eh... anu'. Saya jadi curiga ini manusia atau konsultan kiriman dari masa depan." }
-          ] },
-        { label: "Bisa tunjukkan bukti portofolio nyata Anda?", ev: true, sfx: "notify", found: "Portofolio nyata dan dapat diverifikasi",
-          lines: [
-            { s: "rina", e: "proud", t: "Tentu. Peluncuran fitur di startup lama: retensi pengguna naik 40% dalam enam bulan. Laporan, dashboard, dan kontak atasan lama sudah saya siapkan. Silakan verifikasi." },
-            { s: "hrd", t: "(Batin HRD) Berkasnya rapi sampai ada daftar isinya. Nomor referensinya aktif pula. Ini langka di dunia nyata." }
-          ] },
-        { label: "Berapa dampak profit yang bisa Anda bawa untuk PT Maju Jaya?", ev: true, sfx: "notify", found: "Dampak profit terukur dan masuk akal",
-          lines: [
-            { s: "rina", e: "impressed", t: "Perkiraan konservatif: efisiensi dan strategi produk bisa menaikkan profit 15 sampai 20 persen dalam setahun. Itu jauh lebih besar dari selisih gaji saya. Silakan hitung sendiri." },
-            { s: "hrd", t: "(Batin HRD) Ia minta tambah Rp 6 juta tapi menjanjikan keuntungan ratusan juta. Kalkulator saya sampai tersipu." }
-          ] },
-        { label: "Bagaimana jika gaji pokok Rp 12 juta plus bonus berbasis target?", ev: false, sfx: "notify", found: "Negosiasi bonus berbasis target disepakati",
-          lines: [
-            { s: "rina", e: "thinking", t: "Menarik. Saya terima Rp 12 juta pokok kalau bonus kinerja dibayar saat target profit tercapai. Saya bertaruh pada kemampuan sendiri. Adil untuk dua pihak." },
-            { s: "hrd", t: "(Batin HRD) Ia tidak menolak negosiasi, malah menawarkan taruhan. Perusahaan bayar mahal hanya kalau untung besar. Jenius." }
-          ] }
-      ],
-      rule: function (kind, c) {
-        if (kind === "reject") { return c.ev === 0 ? "D" : "B"; }
-        if (c.ev >= 3 && c.q4) { return "C"; }
-        if (c.ev >= 2) { return "B2"; }
-        return "A";
-      },
-      endings: {
-        C: { title: "Rekrutan Emas", sd: 40, rd: 30, expr: "happy", sfx: "fanfare",
-          reaction: "Rina: \"Deal! Saya pastikan profit PT Maju Jaya melonjak. Dan saya traktir kantin... pakai bonus saya.\"",
-          evalText: "Anda menguji semuanya, lalu menutup kesepakatan: gaji pokok sesuai anggaran, bonus bila target profit tercapai. Enam bulan kemudian profit melonjak dan Direktur Keuangan mengirim bunga ke meja Anda." },
-        B: { title: "Penolakan Sopan", sd: 10, rd: 5, expr: "normal", sfx: "notify",
-          reaction: "Rina: \"Saya paham keterbatasan anggarannya. Terima kasih sudah sopan. Saya pamit ke perusahaan sebelah.\"",
-          evalText: "Anda menolak sopan karena anggaran tidak cukup. Aman untuk kas, tapi sayang, sosok sehebat itu ujung-ujungnya direkrut kompetitor." },
-        B2: { title: "Setuju, tapi Kurang Rapi", sd: 15, rd: 10, expr: "proud", sfx: "notify",
-          reaction: "Rina: \"Baik, saya terima. Sayang kita belum bahas bonus. Tapi hasil kerja saya akan bicara.\"",
-          evalText: "Anda menerima Rina dengan bukti yang cukup, tetapi kesepakatan gaji belum dikunci dengan bonus kinerja. Rina bekerja sangat baik, namun anggaran jebol Rp 6 juta tiap bulan." },
-        A: { title: "Terima Asal-Asalan", sd: -25, rd: -15, expr: "serious", sfx: "fail",
-          reaction: "Rina: \"Diterima begitu saja tanpa ditanya? Santai amat. Saya jadi khawatir sama manajemen di sini.\"",
-          evalText: "Anda menerima tanpa menguji kemampuannya dan tanpa negosiasi. Rina memang bagus, tapi itu hanya kebetulan. Anggaran jebol, tim keuangan protes, dan Anda tidak punya dasar untuk membela keputusan." },
-        D: { title: "Jenius yang Terlewat", sd: -30, rd: -35, expr: "annoyed", sfx: "fail",
-          reaction: "Rina: \"Ditolak tanpa satu pertanyaan pun? Wow, wawancara tercepat dalam sejarah.\"",
-          evalText: "Anda menolak kandidat jenius tanpa wawancara. Rina menaikkan profit perusahaan pesaing sebesar 20%, dan nama Anda jadi bahan pelatihan 'kesalahan HRD'." }
+
+      if (w.mode === "working" && dist <= 0.4) {
+        w.workTimer += state.speed;
+        if (w.workTimer >= 420) {
+          w.workTimer = 0;
+          const tickIncome = Math.round(w.productivity / 4);
+          state.money += tickIncome;
+          spawnFloatingMoney(w.x, w.y, tickIncome);
+          renderHUD();
+        }
       }
-    },
-    {
-      id: 4, badge: "EPISODE 4: The Director's Favorite", short: "The Director's Favorite", cand: "dewi", startChar: "direktur",
-      evLabel: "Potensi Digali", evTitle: "Potensi yang berhasil digali",
-      desc: "Dewi, keponakan Direktur yang gugup.",
-      offer: true,
-      cv: [
-        { k: "Nama", v: "Dewi" },
-        { k: "Posisi", v: "Finance Staff" },
-        { k: "Pendidikan", v: "Lulusan SMA & Kursus Komputer Dasar", flag: 0, hint: "Petunjuk: tes pemahaman dasar pembukuan dan Excel." },
-        { k: "Pengalaman", v: "Belum Ada (Fresh Graduate)", flag: 1, hint: "Petunjuk: tanya kesiapan menghadapi audit keuangan." },
-        { k: "Rekomendasi", v: "Titipan Direktur", flag: 2, hint: "Petunjuk: titipan belum tentu keinginannya. Gali kejujuran minatnya." },
-        { k: "Gaji Diminta", v: "Rp 6.500.000/bulan" }
-      ],
-      intro: [
-        { s: "direktur", e: "normal", t: "Selamat pagi, HRD yang kami banggakan. Kenalkan, ini keponakan saya, Dewi. Anak baik, pintar, dan sangat cocok... jadi Finance Staff." },
-        { s: "direktur", e: "serious", t: "Pokoknya saya percayakan padamu. Kalau salah langkah, ya... bonus akhir tahun ini sedang dalam pertimbangan. Selamat bekerja!" },
-        { s: "narator", c: "dewi", e: "nervous", t: "(Direktur melangkah pergi sambil tersenyum penuh makna. Dewi duduk dengan tangan gemetar di pangkuan.)" },
-        { s: "hrd", t: "(Batin HRD) Jabatan Finance, lulusan SMA, tanpa pengalaman, dan bonus saya jadi sandera. Selamat datang di dilema." }
-      ],
-      questions: [
-        { label: "Apa yang Anda tahu tentang pembukuan dasar dan Excel?", ev: true, sfx: "comedy", found: "Belum paham pembukuan dasar & Excel",
-          lines: [
-            { s: "dewi", e: "nervous", t: "Anu... pembukuan itu buku yang ada tulisannya, kan? Excel itu aplikasi yang ada kotak-kotaknya. Saya bisa bikin tabel, Pak/Bu... tapi rumusnya belum." },
-            { s: "hrd", t: "(Batin HRD) Jujur sekali, bahkan terlalu jujur. Setidaknya ia tidak pura-pura paham." }
-          ] },
-        { label: "Seberapa siap Anda menghadapi audit keuangan?", ev: true, sfx: "comedy", found: "Belum siap menghadapi audit",
-          lines: [
-            { s: "dewi", e: "sweat", t: "Audit itu seperti ujian dadakan ya? Saya takut, Pak/Bu. Kalau angkanya salah, Om Direktur malu, dan saya juga." },
-            { s: "hrd", t: "(Batin HRD) Auditor pasti akan menyantap Dewi mentah-mentah, lengkap dengan sambal." }
-          ] },
-        { label: "Jujur saja, Anda sendiri ingin posisi apa?", ev: true, sfx: "notify", found: "Minat jujur: arsip & administrasi, bukan Finance",
-          lines: [
-            { s: "dewi", e: "shy", t: "Sebenarnya... saya suka mengatur jadwal dan arsip, tapi belum berani bilang ke Om. Finance itu bukan keinginan saya. Saya cuma tidak enak menolak." },
-            { s: "hrd", t: "(Batin HRD) Ada kejujuran yang menyentuh. Anak ini bukan malas, ia cuma salah ruangan." }
-          ] },
-        { label: "Bagaimana jika mulai dari jalur Magang/Admin Umum dulu?", ev: false, sfx: "notify", found: "Jalur Magang/Admin Umum disambut lega",
-          lines: [
-            { s: "dewi", e: "happy", t: "Boleh?! Saya mau banget! Saya belajar Excel pelan-pelan, nanti kalau sudah siap baru pindah ke Finance. Terima kasih, Pak/Bu!" },
-            { s: "hrd", t: "(Batin HRD) Wajahnya langsung cerah seperti lampu LED. Tinggal bagaimana menjelaskannya ke Direktur." }
-          ] }
-      ],
-      rule: function (kind, c) {
-        if (kind === "accept") { return "A"; }
-        if (kind === "offer") { return (c.ev >= 2 && c.q4) ? "C" : "B"; }
-        return c.ev === 0 ? "D" : "B2";
-      },
-      endings: {
-        C: { title: "Keputusan Bijak", sd: 40, rd: 30, expr: "happy", sfx: "fanfare",
-          reaction: "Dewi: \"Terima kasih, Pak/Bu! Saya janji belajar Excel sampai lancar. Dan Om... eh, Pak Direktur, maaf kalau mengecewakan.\"",
-          evalText: "Anda menggali kejujuran Dewi, lalu menawarkan jalur Magang/Admin Umum. Keuangan perusahaan selamat dari kekacauan, Dewi tumbuh dengan nyaman, dan Direktur justru memuji keputusan bijak Anda." },
-        B: { title: "Solusi Setengah Matang", sd: 15, rd: 10, expr: "shy", sfx: "notify",
-          reaction: "Dewi: \"Magang ya... baik, Pak/Bu. Saya coba. Semoga Om tidak marah.\"",
-          evalText: "Anda menawarkan jalur Magang tanpa menggali cukup dalam. Dewi lega dan keuangan aman, tetapi Direktur masih bertanya-tanya kenapa keponakannya tidak langsung jadi Finance." },
-        B2: { title: "Penolakan Sopan", sd: 5, rd: -5, expr: "worried", sfx: "notify",
-          reaction: "Dewi: \"Saya mengerti, Pak/Bu. Terima kasih sudah mau mendengar saya.\"",
-          evalText: "Anda menolak sopan setelah menggali kemampuan Dewi. Keuangan aman, tapi Direktur kecewa karena Anda tidak menawarkan jalan tengah. Hubungan baik sedikit meregang." },
-        A: { title: "Finance Berantakan", sd: -30, rd: -35, expr: "nervous", sfx: "fail",
-          reaction: "Dewi: \"Diterima di Finance? Waduh... Saya harus mulai dari mana ya, Pak/Bu?\"",
-          evalText: "Dewi langsung ditempatkan di posisi Finance tanpa uji kemampuan. Dua minggu kemudian, laporan keuangan berantakan, kolom Excel saling bertabrakan, dan auditor datang membawa tatapan dingin." },
-        D: { title: "Direktur Mengamuk", sd: -35, rd: -40, expr: "worried", sfx: "fail",
-          reaction: "Dewi: \"Hu... saya... saya pamit, Pak/Bu.\" (terdengar pintu terbuka, lalu suara Direktur menggelegar di lorong)",
-          evalText: "Anda menolak Dewi dengan kasar tanpa menggali potensinya. Direktur marah besar, bonus akhir tahun Anda menguap, dan Dewi pulang dengan mata berkaca-kaca." }
-      }
-    }
-  ];
-
-  /* =====================================================
-     STATE
-     ===================================================== */
-  var NAMES = { hrd: "Batin HRD", narator: "Narasi" };
-  var state = null;
-  var save = null;
-  var settings = { sound: true, speed: "normal" };
-  var el = {};
-  var queue = [];
-  var onQueueDone = null;
-  var timer = null;
-  var typing = false;
-  var currentFull = "";
-  var currentIndex = 0;
-  var busy = false;
-  var decided = false;
-  var reacting = false;
-  var reactTimer = null;
-  var stampTimer = null;
-  var resetArmed = false;
-  var newGameArmed = false;
-
-  function $(id) { return document.getElementById(id); }
-  function typeSpeed() { return settings.speed === "fast" ? 9 : 26; }
-  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-
-  function currentEp() { return EPISODES[state.ep - 1]; }
-
-  /* ---------- Save helpers ---------- */
-  function loadSave() {
-    var s = readJSON(SAVE_KEY);
-    if (s && typeof s.unlocked === "number" && s.starts && s.totals) { save = s; } else { save = null; }
-  }
-  function freshStart() { return { score: 50, rep: 70 }; }
-  function hasSave() { return !!save; }
-
-  function recordProgress(epNum, key, score, rep) {
-    if (!save) {
-      save = { unlocked: 1, last: 1, finished: false, results: {}, starts: { 1: freshStart() }, totals: freshStart() };
-    }
-    if (!save.results) { save.results = {}; }
-    if (!save.starts) { save.starts = { 1: freshStart() }; }
-    save.results[epNum] = key;
-    save.totals = { score: score, rep: rep };
-    if (epNum < 4) {
-      save.starts[epNum + 1] = { score: score, rep: rep };
-      save.unlocked = Math.max(save.unlocked || 1, epNum + 1);
-      save.last = epNum + 1;
-    } else {
-      save.finished = true;
-      save.last = 4;
-    }
-    writeJSON(SAVE_KEY, save);
-  }
-
-  function loadSettings() {
-    var s = readJSON(SET_KEY);
-    if (s) {
-      settings.sound = s.sound !== false;
-      settings.speed = s.speed === "fast" ? "fast" : "normal";
-    }
-    SoundManager.setEnabled(settings.sound);
-  }
-  function saveSettings() { writeJSON(SET_KEY, settings); }
-
-  /* =====================================================
-     ANIMASI KARAKTER & EKSPRESI
-     ===================================================== */
-  var ANIMS = ["anim-idle", "anim-talking", "anim-shake", "anim-jump"];
-
-  function setAnim(name) {
-    for (var i = 0; i < ANIMS.length; i++) { el.claire.classList.remove(ANIMS[i]); }
-    void el.claire.offsetWidth;
-    el.claire.classList.add(name);
-  }
-  function restoreAnim() { setAnim(typing ? "anim-talking" : "anim-idle"); }
-  function react(name) {
-    reacting = true;
-    setAnim(name);
-    clearTimeout(reactTimer);
-    reactTimer = setTimeout(function () {
-      reacting = false;
-      restoreAnim();
-    }, 520);
-  }
-
-  function setChar(char) {
-    state.char = char;
-    el.claire.setAttribute("src", normalSrc(char));
-    el.claire.setAttribute("alt", CHARS[char].name);
-  }
-
-  function setExpression(expr, animate) {
-    state.expr = expr;
-    var src = spriteSrc(state.char, expr);
-    if (el.claire.getAttribute("src") !== src) { el.claire.setAttribute("src", src); }
-    el.exprBadge.textContent = EXPR[expr] || EXPR.normal;
-    el.exprBadge.classList.remove("pop");
-    void el.exprBadge.offsetWidth;
-    el.exprBadge.classList.add("pop");
-    el.sweat.classList.toggle("show", !!SWEATY[expr]);
-    if (animate === false) {
-      reacting = false;
-      clearTimeout(reactTimer);
-      restoreAnim();
-      return;
-    }
-    if (SHAKE[expr]) { react("anim-shake"); }
-    else if (JUMPY[expr]) { react("anim-jump"); }
-  }
-
-  /* =====================================================
-     HUD
-     ===================================================== */
-  function bump(node) {
-    node.classList.remove("pulse");
-    void node.offsetWidth;
-    node.classList.add("pulse");
-  }
-
-  function updateHud(pulseWhich) {
-    el.score.textContent = String(state.score);
-    el.rep.textContent = state.rep + "%";
-    el.evidence.textContent = state.evidence + "/3";
-    el.rep.classList.toggle("good", state.rep >= 85);
-    el.rep.classList.toggle("bad", state.rep <= 40);
-    if (pulseWhich === "score") { bump(el.score); }
-    if (pulseWhich === "evidence") { bump(el.evidence); }
-  }
-
-  /* =====================================================
-     DIALOG / TYPEWRITER
-     ===================================================== */
-  function qId(i) { return "q" + (i + 1); }
-
-  function lockButtons(lock) {
-    for (var i = 0; i < 4; i++) { $(qId(i)).disabled = lock || decided; }
-    var off = lock || decided || !state.intro;
-    el.accept.disabled = off;
-    el.reject.disabled = off;
-    el.offer.disabled = off;
-  }
-
-  function playLines(lines, done) {
-    queue = lines.slice();
-    onQueueDone = done || null;
-    busy = true;
-    lockButtons(true);
-    nextLine();
-  }
-
-  function nextLine() {
-    if (!queue.length) { return; }
-    var line = queue.shift();
-    var speakerIsChar = !!CHARS[line.s];
-    var target = line.c || (speakerIsChar ? line.s : state.char);
-    if (target !== state.char) { setChar(target); }
-    var inner = !speakerIsChar;
-    el.dialog.classList.toggle("inner", inner);
-    el.speaker.textContent = speakerIsChar ? CHARS[line.s].name : (NAMES[line.s] || "Narasi");
-    el.tapHint.classList.remove("show");
-    if (line.e) { setExpression(line.e, true); }
-    startTyping(line.t);
-  }
-
-  function startTyping(text) {
-    clearInterval(timer);
-    currentFull = text;
-    currentIndex = 0;
-    typing = true;
-    el.text.textContent = "";
-    if (!reacting) { setAnim("anim-talking"); }
-    timer = setInterval(function () {
-      currentIndex++;
-      el.text.textContent = currentFull.slice(0, currentIndex);
-      if (currentIndex >= currentFull.length) { finishTyping(); }
-    }, typeSpeed());
-  }
-
-  function finishTyping() {
-    clearInterval(timer);
-    typing = false;
-    el.text.textContent = currentFull;
-    if (!reacting) { setAnim("anim-idle"); }
-    if (queue.length) {
-      el.tapHint.classList.add("show");
-    } else {
-      busy = false;
-      var cb = onQueueDone;
-      onQueueDone = null;
-      lockButtons(false);
-      refreshAskedButtons();
-      if (cb) { cb(); }
-    }
-  }
-
-  function onDialogTap() {
-    if (!state || decided) { return; }
-    if (typing) {
-      finishTyping();
-    } else if (queue.length) {
-      SoundManager.play("click");
-      nextLine();
-    }
-  }
-
-  /* =====================================================
-     PERTANYAAN & CV
-     ===================================================== */
-  function refreshAskedButtons() {
-    for (var i = 0; i < 4; i++) { $(qId(i)).classList.toggle("asked", !!state.asked[i]); }
-  }
-
-  function ask(i) {
-    if (busy || decided || !state.intro) { return; }
-    var q = currentEp().questions[i];
-    var first = !state.asked[i];
-    SoundManager.play("click");
-    setTimeout(function () { SoundManager.play(q.sfx); }, 180);
-    if (first) {
-      state.asked[i] = true;
-      state.score += 10;
-      if (q.ev) { state.evidence += 1; }
-      state.found.push(q.found);
-    }
-    playLines(q.lines, null);
-    refreshAskedButtons();
-    updateHud(first ? "score" : null);
-    if (first && q.ev) { bump(el.evidence); }
-  }
-
-  function buildCv(ep) {
-    el.cvRows.innerHTML = "";
-    ep.cv.forEach(function (row) {
-      var node;
-      if (typeof row.flag === "number") {
-        node = document.createElement("button");
-        node.type = "button";
-        node.className = "cv-item";
-        node.addEventListener("click", function () { toggleFlag(node, row); });
-      } else {
-        node = document.createElement("div");
-        node.className = "cv-row";
-      }
-      var k = document.createElement("span");
-      k.className = "cv-key";
-      k.textContent = row.k;
-      var v = document.createElement("span");
-      v.className = "cv-val";
-      v.textContent = row.v;
-      node.appendChild(k);
-      node.appendChild(v);
-      if (row.sub) {
-        var sub = document.createElement("span");
-        sub.className = "cv-key";
-        sub.textContent = row.sub;
-        node.appendChild(sub);
-      }
-      if (typeof row.flag === "number") {
-        var mark = document.createElement("span");
-        mark.className = "flag-mark";
-        mark.textContent = "🚩";
-        node.appendChild(mark);
-      }
-      el.cvRows.appendChild(node);
-    });
-    el.clue.textContent = "Ketuk poin bertanda untuk menandai bagian yang perlu digali.";
-    el.clue.classList.remove("hot");
-  }
-
-  function toggleFlag(node, row) {
-    if (!state || decided) { return; }
-    var on = !state.flags[row.flag];
-    state.flags[row.flag] = on;
-    node.classList.toggle("flagged", on);
-    $(qId(row.flag)).classList.toggle("hint", on);
-    if (on) {
-      SoundManager.play("notify");
-      el.clue.textContent = row.hint;
-      el.clue.classList.add("hot");
-    } else {
-      SoundManager.play("click");
-      el.clue.textContent = "Tanda dilepas. Ketuk poin lain yang menurut Anda perlu digali.";
-      el.clue.classList.remove("hot");
-    }
-  }
-
-  /* =====================================================
-     KEPUTUSAN, STEMPEL, ENDING
-     ===================================================== */
-  function decide(kind) {
-    if (!state || decided || !state.intro) { return; }
-    decided = true;
-    clearInterval(timer);
-    queue = [];
-    busy = false;
-    typing = false;
-    lockButtons(true);
-    var ep = currentEp();
-    var key = ep.rule(kind, { ev: state.evidence, q4: !!state.asked[3] });
-    showStamp(kind, function () { showEnding(key); });
-  }
-
-  function showStamp(kind, done) {
-    var label = { accept: "DITERIMA", reject: "DITOLAK", offer: "MAGANG!" };
-    el.stamp.textContent = label[kind];
-    el.stamp.className = "";
-    void el.stamp.offsetWidth;
-    el.stamp.className = kind;
-
-    setTimeout(function () {
-      SoundManager.play(kind === "reject" ? "reject" : "accept");
-      el.game.classList.remove("game-shake");
-      void el.game.offsetWidth;
-      el.game.classList.add("game-shake");
-    }, 180);
-
-    clearTimeout(stampTimer);
-    stampTimer = setTimeout(function () {
-      el.stamp.className = "";
-      el.game.classList.remove("game-shake");
-      done();
-    }, 1000);
-  }
-
-  function showEnding(key) {
-    var ep = currentEp();
-    var e = ep.endings[key];
-    var before = state.score;
-    var repBefore = state.rep;
-    var after = Math.max(0, before + e.sd);
-    var repAfter = clamp(repBefore + e.rd, 0, 100);
-    state.score = after;
-    state.rep = repAfter;
-    state.endKey = key;
-    updateHud("score");
-    setChar(ep.cand);
-    setExpression(e.expr, true);
-    recordProgress(ep.id, key, after, repAfter);
-
-    $("endCode").textContent = key.charAt(0);
-    $("endCode").className = key.charAt(0);
-    $("endTitle").textContent = "Ending " + key.charAt(0) + ": " + e.title;
-    $("endReaction").textContent = e.reaction;
-    $("endEval").textContent = e.evalText;
-    var sign = e.sd > 0 ? "+" : "";
-    $("endScore").textContent = before + " → " + after + " (" + sign + e.sd + ")";
-    $("endRep").textContent = repBefore + "% → " + repAfter + "%";
-
-    var box = $("endEvidence");
-    box.innerHTML = "";
-    var title = document.createElement("b");
-    title.textContent = ep.evTitle + " (" + state.evidence + "/3):";
-    box.appendChild(title);
-    if (state.found.length === 0) {
-      var none = document.createElement("div");
-      none.className = "none";
-      none.textContent = "Tidak ada. Anda memutuskan tanpa menggali apa pun.";
-      box.appendChild(none);
-    } else {
-      var ul = document.createElement("ul");
-      state.found.forEach(function (f) {
-        var li = document.createElement("li");
-        li.textContent = f;
-        ul.appendChild(li);
-      });
-      box.appendChild(ul);
-    }
-
-    el.btnNext.hidden = ep.id >= 4;
-    el.btnEval.hidden = ep.id < 4;
-    el.modal.hidden = false;
-    SoundManager.play(e.sfx);
-  }
-
-  /* =====================================================
-     EVALUASI AKHIR
-     ===================================================== */
-  function rankTitle(score, rep) {
-    if (score >= 300 && rep >= 90) { return "Legenda HRD PT Maju Jaya"; }
-    if (score >= 200 && rep >= 70) { return "Senior HRD Andalan"; }
-    if (score >= 100 && rep >= 40) { return "HRD Cukup Kompeten"; }
-    return "HRD yang Perlu Pelatihan Ulang";
-  }
-
-  function showEvaluation() {
-    var t = save ? save.totals : { score: state.score, rep: state.rep };
-    $("evalScore").textContent = String(t.score);
-    $("evalRep").textContent = t.rep + "%";
-    $("evalRank").textContent = "Gelar: " + rankTitle(t.score, t.rep);
-    var list = $("evalList");
-    list.innerHTML = "";
-    EPISODES.forEach(function (ep) {
-      var key = save && save.results ? save.results[ep.id] : null;
-      var li = document.createElement("li");
-      if (key) {
-        li.textContent = "Episode " + ep.id + " (" + ep.short + "): Ending " + key.charAt(0) + " — " + ep.endings[key].title;
-      } else {
-        li.textContent = "Episode " + ep.id + " (" + ep.short + "): belum diselesaikan";
-      }
-      list.appendChild(li);
-    });
-    var note = "Terima kasih sudah menjaga PT Maju Jaya dari kekacauan. ";
-    if (t.rep >= 90) { note += "Perusahaan kini jadi tempat kerja impian berkat mata tajam Anda."; }
-    else if (t.rep >= 60) { note += "Perusahaan stabil dan karyawan baru mulai percaya pada HRD-nya."; }
-    else { note += "Reputasi perusahaan masih goyah. Coba ulang episode untuk keputusan yang lebih bijak."; }
-    $("evalNote").textContent = note;
-    el.modal.hidden = true;
-    el.evalModal.hidden = false;
-    SoundManager.play(t.rep >= 60 ? "fanfare" : "fail");
-  }
-
-  /* =====================================================
-     MULAI / ULANG / MENU
-     ===================================================== */
-  function resetFlagsUi() {
-    for (var j = 0; j < 4; j++) { $(qId(j)).classList.remove("hint", "asked"); }
-  }
-
-  function setQuestionLabels(ep) {
-    ep.questions.forEach(function (q, i) {
-      var btn = $(qId(i));
-      btn.textContent = "";
-      var check = document.createElement("span");
-      check.className = "q-check";
-      check.textContent = "✓";
-      btn.appendChild(check);
-      btn.appendChild(document.createTextNode(q.label));
     });
   }
+  requestAnimationFrame(animateWalkers);
+}
 
-  function stopEverything() {
-    clearInterval(timer);
-    clearTimeout(stampTimer);
-    clearTimeout(reactTimer);
-    queue = [];
-    busy = false;
-    typing = false;
-    reacting = false;
-    onQueueDone = null;
+function renderHUD() {
+  const dayName = DAYS[(state.day - 1) % DAYS.length];
+  document.getElementById("day-display").textContent = `📅 HARI ${state.day} - ${dayName}`;
+
+  const hrs = String(Math.floor(state.minutes / 60)).padStart(2, "0");
+  const mins = String(state.minutes % 60).padStart(2, "0");
+  document.getElementById("clock-display").textContent = `🕒 ${hrs}:${mins}`;
+
+  document.getElementById("money-display").textContent = formatRp(state.money);
+
+  const clampedRating = Math.max(1, Math.min(5, state.rating));
+  const fullStars = Math.round(clampedRating);
+  document.getElementById("stars-display").textContent = "⭐".repeat(fullStars) + "☆".repeat(5 - fullStars);
+  document.getElementById("rating-text").textContent = `${clampedRating.toFixed(1)} / 5.0`;
+
+  let rank = "HR Magang";
+  if (state.xp >= 300) rank = "Legenda HRD Korporat";
+  else if (state.xp >= 180) rank = "HR Manager Senior";
+  else if (state.xp >= 90) rank = "HR Supervisor";
+
+  document.getElementById("rank-title").textContent = rank;
+  document.getElementById("xp-bar-fill").style.width = `${Math.min(100, state.xp % 100)}%`;
+}
+
+function renderQueue() {
+  const list = document.getElementById("ticket-list");
+  document.getElementById("queue-count").textContent = `${state.queue.length}/4`;
+  list.innerHTML = "";
+
+  state.queue.forEach((t) => {
+    const pct = Math.max(0, (t.patience / t.maxPatience) * 100);
+    const item = document.createElement("div");
+    item.className = `ticket-item ${pct < 35 ? "urgent" : ""}`;
+    item.innerHTML = `
+      <div class="ticket-title">
+        <span>#${t.id} ${t.name}</span>
+        <span>${t.audited ? (t.isFake ? "🚨" : "✅") : "❓"}</span>
+      </div>
+      <div class="ticket-sub">${t.role}</div>
+      <div class="patience-bar-bg">
+        <div class="patience-bar-fill" style="width:${pct}%; background:${pct < 35 ? '#dc2626' : '#16a34a'}"></div>
+      </div>
+    `;
+    item.onclick = () => openDossier(t.id);
+    list.appendChild(item);
+  });
+}
+
+function openDossier(ticketId) {
+  const ticket = state.queue.find((q) => q.id === ticketId);
+  if (!ticket) return;
+
+  state.activeTicket = ticket;
+  playTone(520, "sine", 0.08);
+
+  const walker = state.walkers.find((w) => w.id === ticket.id);
+  if (walker) {
+    walker.mode = "interviewing";
+    updateWalkerBubble(walker, "💬 Wawancara");
+    setWalkerDestination(walker, WAYPOINTS.hrdDesk.x, WAYPOINTS.hrdDesk.y, null);
   }
 
-  function startEpisode(n) {
-    stopEverything();
-    var ep = EPISODES[n - 1];
-    var begin = (save && save.starts && save.starts[n]) ? save.starts[n] : freshStart();
-    if (n === 1) { begin = freshStart(); }
-    state = {
-      ep: n, score: begin.score, rep: begin.rep, evidence: 0, asked: {}, found: [],
-      flags: {}, intro: false, char: ep.startChar, expr: "normal", endKey: null
-    };
-    decided = false;
-    el.modal.hidden = true;
-    el.evalModal.hidden = true;
-    el.menu.hidden = true;
-    el.episodeModal.hidden = true;
-    el.stamp.className = "";
-    el.game.classList.remove("game-shake");
-    el.badge.textContent = ep.badge;
-    el.evLabel.textContent = ep.evLabel;
-    el.offer.hidden = !ep.offer;
-    el.decisions.classList.toggle("three", !!ep.offer);
-    buildCv(ep);
-    setQuestionLabels(ep);
-    resetFlagsUi();
-    updateHud(null);
-    el.text.textContent = "";
-    el.dialog.classList.remove("inner");
-    setChar(ep.startChar);
-    setExpression("normal", false);
-    lockButtons(true);
-    playLines(ep.intro, function () {
-      state.intro = true;
-      lockButtons(false);
-    });
-  }
+  const imgEl = document.getElementById("cand-img");
+  imgEl.src = ticket.img;
+  imgEl.onerror = () => {
+    imgEl.src = "assets/characters/claire/claire_normal.png";
+  };
 
-  function refreshMenu() {
-    loadSave();
-    el.mContinue.disabled = !hasSave();
-  }
+  document.getElementById("cand-name-tag").textContent = ticket.name;
+  document.getElementById("cand-ticket-id").textContent = `BERKAS #${ticket.id}`;
+  document.getElementById("cand-role-badge").textContent = ticket.role;
+  document.getElementById("cand-quote").textContent = `"${ticket.quote}"`;
+  document.getElementById("cand-cv-claim").textContent = ticket.cvClaim;
+  document.getElementById("cand-expected-salary").textContent = formatRp(ticket.expectedSalary);
 
-  function showMenu() {
-    stopEverything();
-    if (state) { decided = true; }
-    el.modal.hidden = true;
-    el.evalModal.hidden = true;
-    el.episodeModal.hidden = true;
-    el.settingsModal.hidden = true;
-    el.aboutModal.hidden = true;
-    el.stamp.className = "";
-    el.game.classList.remove("game-shake");
-    refreshMenu();
-    el.menu.hidden = false;
-  }
+  updateAuditUI(ticket);
 
-  function openEpisodeSelect() {
-    var list = $("episodeList");
-    list.innerHTML = "";
-    EPISODES.forEach(function (ep) {
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "ep-btn";
-      var open = save && ep.id <= save.unlocked;
-      btn.disabled = !(ep.id === 1 || open);
-      var res = save && save.results && save.results[ep.id] ? " — Ending " + save.results[ep.id].charAt(0) : "";
-      btn.textContent = "Episode " + ep.id + ": " + ep.short + res;
-      var small = document.createElement("small");
-      small.textContent = btn.disabled ? "Terkunci. Selesaikan episode sebelumnya." : ep.desc;
-      btn.appendChild(small);
-      btn.addEventListener("click", function () {
-        SoundManager.play("click");
-        el.episodeModal.hidden = true;
-        startEpisode(ep.id);
-      });
-      list.appendChild(btn);
-    });
-    newGameArmed = false;
-    el.btnNewGame.textContent = "Permainan Baru";
-    el.episodeModal.hidden = false;
-  }
+  const lowSalary = Math.round(ticket.fairSalary * 0.65);
+  const fairSalary = ticket.fairSalary;
+  const highSalary = Math.round(ticket.expectedSalary * 1.05);
 
-  function onPlay() {
-    SoundManager.play("click");
-    loadSave();
-    if (save && save.unlocked > 1) { openEpisodeSelect(); }
-    else { startEpisode(1); }
-  }
+  document.getElementById("offer-low-price").textContent = formatRp(lowSalary);
+  document.getElementById("offer-low-chance").textContent = ticket.name.includes("Dewi")
+    ? "🟢 Peluang Terima: 85% (Cocok!)"
+    : "🟡 Peluang Terima: 30%";
 
-  function onContinue() {
-    if (!hasSave()) { return; }
-    SoundManager.play("click");
-    startEpisode(save.last || 1);
-  }
+  document.getElementById("offer-fair-price").textContent = formatRp(fairSalary);
+  document.getElementById("offer-fair-chance").textContent = "🟢 Peluang Terima: 80%";
 
-  /* =====================================================
-     PENGATURAN
-     ===================================================== */
-  function updateSoundButtons() {
-    var on = SoundManager.isEnabled();
-    el.sound.textContent = on ? "🔊 Suara: ON" : "🔇 Suara: OFF";
-    el.sound.classList.toggle("off", !on);
-    el.sound.setAttribute("aria-pressed", on ? "true" : "false");
-    el.setSound.textContent = on ? "🔊 ON" : "🔇 OFF";
-  }
+  document.getElementById("offer-high-price").textContent = formatRp(highSalary);
+  document.getElementById("offer-high-chance").textContent = "🟢 Peluang Terima: 100%";
 
-  function updateSpeedButtons() {
-    el.setSpeedNormal.classList.toggle("on", settings.speed === "normal");
-    el.setSpeedFast.classList.toggle("on", settings.speed === "fast");
-  }
+  document.getElementById("decision-stamp").classList.add("hidden");
+  document.getElementById("dossier-overlay").classList.remove("hidden");
+}
 
-  function toggleSound() {
-    SoundManager.unlock();
-    settings.sound = !SoundManager.isEnabled();
-    SoundManager.setEnabled(settings.sound);
-    saveSettings();
-    updateSoundButtons();
-    if (settings.sound) { SoundManager.play("click"); }
-  }
-
-  function setSpeed(v) {
-    settings.speed = v;
-    saveSettings();
-    updateSpeedButtons();
-    SoundManager.play("click");
-  }
-
-  function onResetProgress() {
-    if (!resetArmed) {
-      resetArmed = true;
-      el.setReset.textContent = "Yakin? Ketuk lagi";
-      SoundManager.play("notify");
-      return;
-    }
-    resetArmed = false;
-    removeKey(SAVE_KEY);
-    save = null;
-    el.setReset.textContent = "Progres terhapus ✓";
-    refreshMenu();
-    setTimeout(function () { el.setReset.textContent = "Reset Progres"; }, 1500);
-  }
-
-  function onNewGame() {
-    if (!newGameArmed) {
-      newGameArmed = true;
-      el.btnNewGame.textContent = "Yakin? Progres dihapus. Ketuk lagi";
-      return;
-    }
-    removeKey(SAVE_KEY);
-    save = null;
-    el.episodeModal.hidden = true;
-    startEpisode(1);
-  }
-
-  /* =====================================================
-     INIT
-     ===================================================== */
-  function init() {
-    var ids = {
-      game: "game", score: "scoreValue", rep: "repValue", evidence: "evidenceValue", evLabel: "evLabel",
-      claire: "claire", exprBadge: "exprBadge", sweat: "sweat", dialog: "dialog", speaker: "speaker",
-      text: "dialogText", tapHint: "tapHint", clue: "clueNote", cvRows: "cvRows", accept: "btnAccept",
-      reject: "btnReject", offer: "btnOffer", decisions: "decisions", modal: "modal", evalModal: "evalModal",
-      stamp: "stamp", sound: "btnSound", badge: "epBadge", menu: "mainMenu", mContinue: "mContinue",
-      episodeModal: "episodeModal", settingsModal: "settingsModal", aboutModal: "aboutModal",
-      btnNewGame: "btnNewGame", btnNext: "btnNext", btnEval: "btnEval",
-      setSound: "setSound", setSpeedNormal: "setSpeedNormal", setSpeedFast: "setSpeedFast", setReset: "setReset"
-    };
-    Object.keys(ids).forEach(function (k) { el[k] = $(ids[k]); });
-
-    loadSave();
-    loadSettings();
-    updateSoundButtons();
-    updateSpeedButtons();
-
-    el.claire.addEventListener("error", function () {
-      var fb = state && state.char ? normalSrc(state.char) : normalSrc("claire");
-      if (el.claire.getAttribute("src") !== fb) { el.claire.setAttribute("src", fb); }
-    });
-
-    el.dialog.addEventListener("click", onDialogTap);
-    el.dialog.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onDialogTap(); }
-    });
-
-    [0, 1, 2, 3].forEach(function (i) {
-      $(qId(i)).addEventListener("click", function () { ask(i); });
-    });
-
-    el.accept.addEventListener("click", function () { SoundManager.play("click"); decide("accept"); });
-    el.reject.addEventListener("click", function () { SoundManager.play("click"); decide("reject"); });
-    el.offer.addEventListener("click", function () { SoundManager.play("click"); decide("offer"); });
-
-    el.btnNext.addEventListener("click", function () {
-      SoundManager.play("click");
-      startEpisode(state.ep + 1);
-    });
-    el.btnEval.addEventListener("click", function () { SoundManager.play("click"); showEvaluation(); });
-    $("btnReplay").addEventListener("click", function () {
-      SoundManager.play("click");
-      startEpisode(state.ep);
-    });
-    $("btnToMenu").addEventListener("click", function () { SoundManager.play("click"); showMenu(); });
-    $("btnMenu").addEventListener("click", function () { SoundManager.play("click"); showMenu(); });
-    $("btnEvalMenu").addEventListener("click", function () { SoundManager.play("click"); showMenu(); });
-    $("btnEvalRestart").addEventListener("click", function () {
-      SoundManager.play("click");
-      startEpisode(1);
-    });
-
-    el.sound.addEventListener("click", toggleSound);
-
-    $("mPlay").addEventListener("click", onPlay);
-    el.mContinue.addEventListener("click", onContinue);
-    $("mSettings").addEventListener("click", function () {
-      SoundManager.play("click");
-      resetArmed = false;
-      el.setReset.textContent = "Reset Progres";
-      updateSoundButtons();
-      updateSpeedButtons();
-      el.settingsModal.hidden = false;
-    });
-    $("mAbout").addEventListener("click", function () {
-      SoundManager.play("click");
-      el.aboutModal.hidden = false;
-    });
-
-    el.setSound.addEventListener("click", toggleSound);
-    el.setSpeedNormal.addEventListener("click", function () { setSpeed("normal"); });
-    el.setSpeedFast.addEventListener("click", function () { setSpeed("fast"); });
-    el.setReset.addEventListener("click", onResetProgress);
-    $("setClose").addEventListener("click", function () { SoundManager.play("click"); el.settingsModal.hidden = true; });
-    $("aboutClose").addEventListener("click", function () { SoundManager.play("click"); el.aboutModal.hidden = true; });
-    $("btnEpisodeClose").addEventListener("click", function () { SoundManager.play("click"); el.episodeModal.hidden = true; });
-    el.btnNewGame.addEventListener("click", onNewGame);
-
-    refreshMenu();
-    el.menu.hidden = false;
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
+function updateAuditUI(ticket) {
+  const resEl = document.getElementById("cand-audit-result");
+  const btnEl = document.getElementById("btn-audit-cv");
+  if (ticket.audited) {
+    resEl.textContent = ticket.auditNote;
+    resEl.className = ticket.isFake ? "audit-fake" : "audit-clean";
+    btnEl.disabled = true;
+    btnEl.textContent = "✓ Sudah Diaudit";
   } else {
-    init();
+    resEl.textContent = "🔍 Status CV: Belum diaudit (Cek keaslian sebelum merekrut!)";
+    resEl.className = "audit-hidden";
+    btnEl.disabled = false;
+    btnEl.textContent = "🔍 Audit CV (Rp 500rb)";
   }
-})();
+}
+
+function finishInterview(accepted, stampText, bannerMsg) {
+  const ticket = state.activeTicket;
+  if (!ticket) return;
+
+  const stamp = document.getElementById("decision-stamp");
+  document.getElementById("stamp-main-text").textContent = stampText;
+  document.getElementById("stamp-sub-text").textContent = `BERKAS #${ticket.id}`;
+  stamp.className = `stamp ${accepted ? "" : "rejected"}`;
+
+  playTone(accepted ? 660 : 220, "square", 0.18);
+  document.getElementById("event-banner").textContent = bannerMsg;
+
+  const walker = state.walkers.find((w) => w.id === ticket.id);
+
+  setTimeout(() => {
+    document.getElementById("dossier-overlay").classList.add("hidden");
+    state.queue = state.queue.filter((q) => q.id !== ticket.id);
+    state.activeTicket = null;
+
+    if (walker) {
+      if (accepted) {
+        const usedDesks = state.walkers.filter((w) => w.mode === "working").map((w) => w.deskIndex);
+        const freeDesk = [0, 1, 2, 3].find((idx) => !usedDesks.includes(idx));
+
+        if (freeDesk !== undefined) {
+          walker.mode = "working";
+          walker.deskIndex = freeDesk;
+          updateWalkerBubble(walker, ticket.isFake ? "😈 Malas" : "💻 Kerja");
+          const deskPos = WAYPOINTS.workDesks[freeDesk];
+          setWalkerDestination(walker, deskPos.x, deskPos.y, null);
+        } else {
+          walker.mode = "leaving";
+          updateWalkerBubble(walker, "🎉 Cabang");
+          setWalkerDestination(walker, WAYPOINTS.door.x, WAYPOINTS.door.y, () => removeWalker(walker.id));
+        }
+      } else {
+        walker.mode = "leaving";
+        updateWalkerBubble(walker, "💢 Ditolak");
+        setWalkerDestination(walker, WAYPOINTS.door.x, WAYPOINTS.door.y, () => removeWalker(walker.id));
+      }
+    }
+
+    renderQueue();
+    renderHUD();
+  }, 900);
+}
+
+function removeWalker(id) {
+  const idx = state.walkers.findIndex((w) => w.id === id);
+  if (idx !== -1) {
+    if (state.walkers[idx].el) state.walkers[idx].el.remove();
+    state.walkers.splice(idx, 1);
+  }
+}
+
+document.getElementById("btn-audit-cv").onclick = () => {
+  if (!state.activeTicket || state.activeTicket.audited) return;
+  if (state.money < 500000) {
+    alert("Anggaran HR tidak cukup untuk biaya audit!");
+    return;
+  }
+  state.money -= 500000;
+  state.activeTicket.audited = true;
+  playTone(740, "sine", 0.12);
+  updateAuditUI(state.activeTicket);
+  renderHUD();
+  renderQueue();
+};
+
+document.querySelectorAll(".offer-card").forEach((card) => {
+  card.onclick = () => {
+    const t = state.activeTicket;
+    if (!t) return;
+    const tier = card.dataset.tier;
+
+    let offeredSalary = t.fairSalary;
+    let chance = 0.8;
+
+    if (tier === "low") {
+      offeredSalary = Math.round(t.fairSalary * 0.65);
+      chance = t.name.includes("Dewi") ? 0.85 : 0.3;
+    } else if (tier === "high") {
+      offeredSalary = Math.round(t.expectedSalary * 1.05);
+      chance = 1.0;
+    }
+
+    if (Math.random() <= chance) {
+      state.money -= offeredSalary;
+      state.employees.push({
+        name: t.name,
+        role: tier === "low" ? `Magang ${t.role}` : t.role,
+        salary: offeredSalary,
+        productivity: t.productivity
+      });
+
+      if (t.isFake) {
+        state.rating -= 0.6;
+        finishInterview(true, "DITERIMA", `⚠️ Waduh! ${t.name} ber-CV palsu duduk di meja kerja & merugikan divisi!`);
+      } else {
+        state.rating += 0.3;
+        state.xp += 35;
+        finishInterview(true, "DITERIMA", `🎉 ${t.name} berjalan ke meja kerjanya & siap menghasilkan profit!`);
+      }
+    } else {
+      finishInterview(false, "BATAL", `💬 ${t.name} menolak tawaran gaji terlalu rendah dan berjalan keluar.`);
+    }
+  };
+});
+
+document.getElementById("btn-reject-cand").onclick = () => {
+  const t = state.activeTicket;
+  if (!t) return;
+
+  if (t.isFake) {
+    state.rating += 0.4;
+    state.xp += 45;
+    finishInterview(false, "DITOLAK", `🕵️ Tepat sekali! Anda mengusir pelamar ber-CV palsu (${t.name})!`);
+  } else {
+    state.rating -= 0.2;
+    finishInterview(false, "DITOLAK", `📋 Anda menolak lamaran ${t.name}.`);
+  }
+};
+
+document.getElementById("btn-close-dossier").onclick = () => {
+  if (state.activeTicket) {
+    const walker = state.walkers.find((w) => w.id === state.activeTicket.id);
+    if (walker) {
+      walker.mode = "waiting";
+      updateWalkerBubble(walker, "⏳");
+      const chairPos = WAYPOINTS.chairs[state.activeTicket.chairIndex];
+      setWalkerDestination(walker, chairPos.x, chairPos.y, null);
+    }
+    state.activeTicket = null;
+  }
+  document.getElementById("dossier-overlay").classList.add("hidden");
+};
+
+document.getElementById("btn-call-next").onclick = () => {
+  if (state.queue.length > 0) openDossier(state.queue[0].id);
+  else spawnApplicant();
+};
+
+document.getElementById("btn-open-dossier").onclick = () => {
+  if (state.activeTicket) openDossier(state.activeTicket.id);
+  else if (state.queue.length > 0) openDossier(state.queue[0].id);
+};
+
+document.getElementById("btn-employees").onclick = () => {
+  const body = document.getElementById("submodal-body");
+  document.getElementById("submodal-title").textContent = `👥 Daftar Karyawan Aktif (${state.employees.length} Orang)`;
+  body.innerHTML = state.employees.map((emp) => `
+    <div class="list-row">
+      <div><strong>${emp.name}</strong><br><small>${emp.role}</small></div>
+      <div style="text-align:right">
+        <span style="color:#dc2626">Gaji: ${formatRp(emp.salary)}/hr</span><br>
+        <small style="color:${emp.productivity >= 0 ? '#16a34a' : '#dc2626'}">
+          Kontribusi: ${emp.productivity >= 0 ? '+' : ''}${formatRp(emp.productivity)}/hr
+        </small>
+      </div>
+    </div>
+  `).join("");
+  document.getElementById("submodal-overlay").classList.remove("hidden");
+};
+
+document.getElementById("btn-upgrade").onclick = () => {
+  const body = document.getElementById("submodal-body");
+  document.getElementById("submodal-title").textContent = "🏢 Upgrade Fasilitas Kantor HRD";
+  body.innerHTML = UPGRADES.map((u, idx) => `
+    <div class="list-row">
+      <div><strong>${u.name}</strong><br><small>${u.desc}</small></div>
+      <button class="buy-btn" ${u.bought || state.money < u.cost ? "disabled" : ""} onclick="buyUpgrade(${idx})">
+        ${u.bought ? "Terpasang" : formatRp(u.cost)}
+      </button>
+    </div>
+  `).join("");
+  document.getElementById("submodal-overlay").classList.remove("hidden");
+};
+
+window.buyUpgrade = function (idx) {
+  const u = UPGRADES[idx];
+  if (u.bought || state.money < u.cost) return;
+  state.money -= u.cost;
+  u.bought = true;
+  state.xp += 40;
+  playTone(800, "triangle", 0.15);
+  renderHUD();
+  document.getElementById("btn-upgrade").click();
+};
+
+document.getElementById("btn-close-submodal").onclick = () => {
+  document.getElementById("submodal-overlay").classList.add("hidden");
+};
+
+document.getElementById("btn-audio").onclick = () => {
+  state.soundOn = !state.soundOn;
+  document.getElementById("audio-icon").textContent = state.soundOn ? "🔊" : "🔇";
+};
+
+document.querySelectorAll(".speed-btn").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.speed = Number(btn.dataset.speed);
+  };
+});
+
+setInterval(() => {
+  if (state.speed === 0) return;
+
+  state.minutes += state.speed;
+
+  if (Math.random() < 0.08 * state.speed && state.queue.length < 4) {
+    spawnApplicant();
+  }
+
+  state.queue.forEach((t) => {
+    if (!state.activeTicket || state.activeTicket.id !== t.id) {
+      t.patience -= 0.4 * state.speed;
+    }
+  });
+
+  const expired = state.queue.filter((t) => t.patience <= 0);
+  if (expired.length > 0) {
+    expired.forEach((t) => {
+      const w = state.walkers.find((wk) => wk.id === t.id);
+      if (w) {
+        w.mode = "leaving";
+        updateWalkerBubble(w, "😤 Kelamaan!");
+        setWalkerDestination(w, WAYPOINTS.door.x, WAYPOINTS.door.y, () => removeWalker(w.id));
+      }
+    });
+    state.queue = state.queue.filter((t) => t.patience > 0);
+    state.rating -= 0.15 * expired.length;
+    document.getElementById("event-banner").textContent = "⏰ Pelamar kesal menunggu terlalu lama dan berjalan pulang!";
+  }
+
+  if (state.minutes >= 17 * 60) {
+    let totalProd = UPGRADES[2].bought ? 6500000 : 4000000;
+    let totalSalary = 0;
+    state.employees.forEach((e) => {
+      totalProd += e.productivity;
+      totalSalary += e.salary;
+    });
+    const netDaily = totalProd - totalSalary;
+    state.money += netDaily;
+    state.day += 1;
+    state.minutes = 8 * 60;
+    document.getElementById("event-banner").textContent =
+      `📊 Rekap Hari Kemarin: Laba Bersih Divisi ${netDaily >= 0 ? "+" : ""}${formatRp(netDaily)}!`;
+    spawnApplicant();
+  }
+
+  renderHUD();
+  renderQueue();
+}, 650);
+
+spawnApplicant();
+setTimeout(spawnApplicant, 1200);
+renderHUD();
+renderQueue();
+requestAnimationFrame(animateWalkers);

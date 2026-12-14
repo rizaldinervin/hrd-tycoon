@@ -1,172 +1,205 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#16264c">
-<title>HRD Simulator — Office Chaos</title>
-<link rel="stylesheet" href="style.css">
-<link rel="manifest" href="manifest.json" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HRD Simulator — Office Tycoon</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<div id="stage">
-  <main id="game">
+  <div id="game-container">
+    <div id="office-world">
+      <div class="iso-floor"></div>
 
-    <img id="bgImage" src="assets/backgrounds/bg_interview.png" alt=""
-         onerror="this.style.display='none';console.warn('Background tidak ditemukan: assets/backgrounds/bg_interview.png');">
+      <div class="iso-prop prop-plant" title="Tanaman Kantor">🪴</div>
+      <div class="iso-prop prop-shelf" title="Rak Arsip CV">🗄️</div>
+      <div class="iso-prop prop-dispenser" title="Dispenser Air">🚰</div>
+      <div class="iso-prop prop-coffee" title="Sudut Kopi">☕</div>
 
-    <header id="topbar">
-      <div class="top-left">
-        <button type="button" id="btnMenu">🏠 Menu</button>
-        <div class="badge" id="epBadge">EPISODE 1: The Fake Harvard</div>
+      <div class="office-door" style="left: 14%; top: 73%;">
+        <span class="door-icon">🚪</span>
+        <span class="zone-tag">PINTU MASUK</span>
       </div>
-      <div class="stats">
-        <button type="button" id="btnSound" aria-pressed="true">🔊 Suara: ON</button>
-        <div class="stat" id="statScore"><span class="stat-label">Skor HRD</span><strong id="scoreValue">50</strong></div>
-        <div class="stat" id="statRep"><span class="stat-label">Reputasi PT Maju Jaya</span><strong id="repValue">70%</strong></div>
-        <div class="stat" id="statEvidence"><span class="stat-label" id="evLabel">Bukti Kebohongan</span><strong id="evidenceValue">0/3</strong></div>
-      </div>
-    </header>
 
-    <section id="middle">
-      <aside id="cv" aria-label="CV Kandidat">
-        <h2>CV Kandidat</h2>
-        <div id="cvRows"></div>
-        <p id="clueNote">Ketuk poin bertanda untuk menandai bagian yang perlu digali.</p>
-      </aside>
+      <div class="wait-chair" style="left: 25%; top: 47%;">💺</div>
+      <div class="wait-chair" style="left: 30%; top: 41%;">💺</div>
+      <div class="wait-chair" style="left: 35%; top: 35%;">💺</div>
+      <div class="wait-chair" style="left: 40%; top: 29%;">💺</div>
 
-      <div id="scene">
-        <div id="exprBadge">😐 Santai</div>
-        <div id="sweat" aria-hidden="true"><span>💧</span><span>💧</span><span>💦</span></div>
-        <img id="claire" class="anim-idle" src="assets/characters/claire/claire_normal.png" alt="Karakter">
+      <div class="hrd-station" style="left: 48%; top: 53%;">
+        <div class="desk-surface">🖥️</div>
+        <div class="hrd-boss">🧑‍💼</div>
+        <span class="zone-tag tag-gold">MEJA HRD</span>
       </div>
-    </section>
 
-    <footer id="bottom">
-      <div id="dialog" role="button" tabindex="0" aria-label="Kotak dialog, ketuk untuk mempercepat atau lanjut">
-        <span id="speaker">Claire</span>
-        <p id="dialogText"></p>
-        <span id="tapHint">▼ ketuk</span>
+      <div class="work-desk" id="desk-0" style="left: 67%; top: 34%;">
+        <span class="desk-pc">💻</span>
+        <span class="zone-tag">MEJA STAFF 1</span>
       </div>
-      <div id="controls">
-        <div id="questions">
-          <button type="button" class="q-btn" id="q1" disabled></button>
-          <button type="button" class="q-btn" id="q2" disabled></button>
-          <button type="button" class="q-btn" id="q3" disabled></button>
-          <button type="button" class="q-btn" id="q4" disabled></button>
-        </div>
-        <div id="decisions">
-          <button type="button" id="btnAccept" disabled>TERIMA</button>
-          <button type="button" id="btnOffer" disabled hidden>TAWARKAN MAGANG</button>
-          <button type="button" id="btnReject" disabled>TOLAK</button>
-        </div>
+      <div class="work-desk" id="desk-1" style="left: 76%; top: 43%;">
+        <span class="desk-pc">💻</span>
+        <span class="zone-tag">MEJA STAFF 2</span>
       </div>
-    </footer>
+      <div class="work-desk" id="desk-2" style="left: 65%; top: 61%;">
+        <span class="desk-pc">💻</span>
+        <span class="zone-tag">MEJA STAFF 3</span>
+      </div>
+      <div class="work-desk" id="desk-3" style="left: 75%; top: 69%;">
+        <span class="desk-pc">💻</span>
+        <span class="zone-tag">MEJA STAFF 4</span>
+      </div>
 
-    <div id="stamp" aria-hidden="true"></div>
-
-    <!-- Layar hasil ending -->
-    <div id="modal" hidden>
-      <div id="modalCard" role="dialog" aria-modal="true" aria-labelledby="endTitle">
-        <div id="endCode">A</div>
-        <h2 id="endTitle"></h2>
-        <blockquote id="endReaction"></blockquote>
-        <p id="endEval"></p>
-        <div id="endStats">
-          <div><span>Skor HRD</span><strong id="endScore"></strong></div>
-          <div><span>Reputasi PT Maju Jaya</span><strong id="endRep"></strong></div>
-        </div>
-        <div id="endEvidence"></div>
-        <div class="btn-row">
-          <button type="button" class="btn-main" id="btnNext">Lanjut Episode Berikutnya</button>
-          <button type="button" class="btn-main" id="btnEval">Lihat Evaluasi Akhir Karier</button>
-          <button type="button" class="btn-alt" id="btnReplay">Main Ulang Episode Ini</button>
-          <button type="button" class="btn-alt" id="btnToMenu">🏠 Menu Utama</button>
-        </div>
-      </div>
+      <div id="walkers-layer"></div>
+      <div id="floating-fx-layer"></div>
     </div>
 
-    <!-- Evaluasi akhir karier -->
-    <div id="evalModal" class="overlay" hidden>
-      <div class="card" role="dialog" aria-modal="true" aria-labelledby="evalTitle">
-        <h2 id="evalTitle">Evaluasi Akhir Karier</h2>
-        <div id="evalRank">HRD</div>
-        <div id="endStats">
-          <div><span>Total Skor HRD</span><strong id="evalScore"></strong></div>
-          <div><span>Reputasi PT Maju Jaya</span><strong id="evalRep"></strong></div>
+    <aside id="hud-left">
+      <div class="time-card">
+        <div class="time-top">
+          <span id="day-display">📅 HARI 1 - SENIN</span>
+          <span id="status-badge" class="badge-open">BUKA</span>
         </div>
-        <ul id="evalList"></ul>
-        <p id="evalNote"></p>
-        <div class="btn-row">
-          <button type="button" class="btn-main" id="btnEvalMenu">🏠 Menu Utama</button>
-          <button type="button" class="btn-alt" id="btnEvalRestart">Main Ulang dari Episode 1</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Menu utama -->
-    <div id="mainMenu">
-      <h1 id="menuTitle">HRD SIMULATOR — OFFICE CHAOS</h1>
-      <p id="menuSub">PT Maju Jaya</p>
-      <div id="menuButtons">
-        <button type="button" class="menu-btn" id="mPlay">PLAY</button>
-        <button type="button" class="menu-btn" id="mContinue" disabled>CONTINUE</button>
-        <button type="button" class="menu-btn" id="mSettings">SETTINGS</button>
-        <button type="button" class="menu-btn" id="mAbout">ABOUT</button>
-      </div>
-    </div>
-
-    <!-- Pilihan episode -->
-    <div id="episodeModal" class="overlay menu-modal" hidden>
-      <div class="card">
-        <h2>Pilih Episode</h2>
-        <div id="episodeList"></div>
-        <div class="btn-row">
-          <button type="button" class="btn-alt" id="btnNewGame">Permainan Baru</button>
-          <button type="button" class="btn-alt" id="btnEpisodeClose">Tutup</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Pengaturan -->
-    <div id="settingsModal" class="overlay menu-modal" hidden>
-      <div class="card">
-        <h2>Pengaturan</h2>
-        <div class="set-row"><span>Suara</span><button type="button" class="btn-alt" id="setSound">🔊 ON</button></div>
-        <div class="set-row"><span>Kecepatan Teks</span>
-          <div class="seg">
-            <button type="button" class="btn-alt" id="setSpeedNormal">Normal</button>
-            <button type="button" class="btn-alt" id="setSpeedFast">Cepat</button>
+        <div class="clock-row">
+          <span id="clock-display">🕒 08:00</span>
+          <div class="speed-controls">
+            <button class="speed-btn" data-speed="0" title="Jeda">⏸</button>
+            <button class="speed-btn active" data-speed="1" title="Normal">▶</button>
+            <button class="speed-btn" data-speed="2" title="Cepat">⏩</button>
+            <button class="speed-btn" data-speed="4" title="Sangat Cepat">⏩⏩</button>
           </div>
         </div>
-        <div class="set-row"><span>Progres Simpanan</span><button type="button" class="btn-danger" id="setReset">Reset Progres</button></div>
-        <div class="btn-row"><button type="button" class="btn-main" id="setClose">Tutup</button></div>
+      </div>
+
+      <div class="queue-header">
+        <span>📋 ANTREAN HRD</span>
+        <span id="queue-count">0/4</span>
+      </div>
+      <div id="ticket-list"></div>
+    </aside>
+
+    <div id="event-banner">📢 Pelamar berjalan masuk ke ruang tunggu. Klik tiket untuk wawancara!</div>
+
+    <aside id="hud-right">
+      <div class="finance-card">
+        <div class="money-row">
+          <span class="money-label">ANGGARAN HR</span>
+          <span id="money-display">Rp 50.000.000</span>
+        </div>
+        <div class="rating-row">
+          <span id="stars-display">⭐⭐⭐⭐☆</span>
+          <span id="rating-text">4.0 / 5.0</span>
+        </div>
+        <div class="rank-row">
+          <span id="rank-title">HR Magang</span>
+          <div class="xp-bar-bg">
+            <div id="xp-bar-fill" style="width: 25%;"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <nav id="bottom-actions">
+      <button class="circle-action" id="btn-call-next" title="Panggil Pelamar Berikutnya">
+        <span class="circle-icon">🔔</span>
+        <span class="circle-label">Panggil</span>
+      </button>
+      <button class="circle-action" id="btn-open-dossier" title="Buka Berkas Aktif">
+        <span class="circle-icon">📋</span>
+        <span class="circle-label">Berkas</span>
+      </button>
+      <button class="circle-action" id="btn-employees" title="Daftar Karyawan">
+        <span class="circle-icon">👥</span>
+        <span class="circle-label">Karyawan</span>
+      </button>
+      <button class="circle-action" id="btn-upgrade" title="Upgrade Kantor">
+        <span class="circle-icon">🏢</span>
+        <span class="circle-label">Upgrade</span>
+      </button>
+      <button class="circle-action" id="btn-audio" title="Suara">
+        <span class="circle-icon" id="audio-icon">🔊</span>
+        <span class="circle-label">Suara</span>
+      </button>
+    </nav>
+
+    <div id="dossier-overlay" class="modal-overlay hidden">
+      <div class="clipboard-card">
+        <div class="clipboard-tape"></div>
+        <button class="close-modal-btn" id="btn-close-dossier">✕</button>
+
+        <div class="dossier-top">
+          <div class="portrait-box">
+            <img id="cand-img" src="" alt="Foto Pelamar" />
+            <div id="cand-name-tag">Nama Pelamar</div>
+          </div>
+
+          <div class="dossier-info">
+            <div class="dossier-header-line">
+              <span id="cand-ticket-id" class="ticket-pill">BERKAS #101</span>
+              <span id="cand-role-badge" class="role-pill">Posisi: Analyst</span>
+            </div>
+            <div class="speech-bubble" id="cand-quote">
+              "Halo Pak/Bu HRD, saya siap bekerja hari ini!"
+            </div>
+            <div class="cv-summary-box">
+              <div class="cv-row">
+                <span>📄 <strong>Klaim CV:</strong> <span id="cand-cv-claim">-</span></span>
+                <span>💰 <strong>Ekspektasi:</strong> <span id="cand-expected-salary">Rp 0</span></span>
+              </div>
+              <div class="audit-row">
+                <span id="cand-audit-result" class="audit-hidden">🔍 Status CV: Belum diaudit</span>
+                <button id="btn-audit-cv" class="btn-audit">🔍 Audit CV (Rp 500rb)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="offer-section-title">
+          <span>PILIH PENAWARAN KONTRAK ATAU TOLAK PELAMAR</span>
+          <button id="btn-reject-cand" class="btn-reject-small">❌ TOLAK PELAMAR</button>
+        </div>
+
+        <div class="offer-cards-grid">
+          <div class="offer-card card-low" data-tier="low">
+            <div class="offer-tag tag-low">TAWARAN KETAT</div>
+            <div class="offer-price" id="offer-low-price">Rp 4.500.000</div>
+            <div class="offer-desc">Posisi Magang / Percobaan</div>
+            <div class="offer-chance" id="offer-low-chance">🟡 Peluang Terima: 30%</div>
+          </div>
+
+          <div class="offer-card card-fair" data-tier="fair">
+            <div class="offer-tag tag-fair">TAWARAN WAJAR</div>
+            <div class="offer-price" id="offer-fair-price">Rp 7.000.000</div>
+            <div class="offer-desc">Gaji Standar Perusahaan</div>
+            <div class="offer-chance" id="offer-fair-chance">🟢 Peluang Terima: 80%</div>
+          </div>
+
+          <div class="offer-card card-high" data-tier="high">
+            <div class="offer-tag tag-high">TAWARAN ROYAL</div>
+            <div class="offer-price" id="offer-high-price">Rp 11.000.000</div>
+            <div class="offer-desc">Gaji Tinggi + Tunjangan VIP</div>
+            <div class="offer-chance" id="offer-high-chance">🟢 Peluang Terima: 100%</div>
+          </div>
+        </div>
+
+        <div id="decision-stamp" class="stamp hidden">
+          <div id="stamp-main-text">DITERIMA</div>
+          <div id="stamp-sub-text">BERKAS #101</div>
+        </div>
       </div>
     </div>
 
-    <!-- Tentang -->
-    <div id="aboutModal" class="overlay menu-modal" hidden>
-      <div class="card">
-        <h2>Tentang Game</h2>
-        <p class="about-text">HRD Simulator — Office Chaos adalah game komedi kantor 2D. Anda HRD baru di PT Maju Jaya yang harus mewawancarai empat kandidat dengan CV yang... penuh kejutan.</p>
-        <p class="about-title">Cara Bermain</p>
-        <ul class="about-list">
-          <li>Ketuk poin di panel CV untuk menandai bagian yang perlu digali.</li>
-          <li>Ajukan 4 pertanyaan wawancara. Setiap jawaban memberi petunjuk dan menambah Skor HRD.</li>
-          <li>Ketuk kotak dialog untuk mempercepat teks atau lanjut ke kalimat berikutnya.</li>
-          <li>Ambil keputusan dengan bijak. Ada beberapa ending di tiap episode.</li>
-          <li>Progres tersimpan otomatis setiap selesai satu episode.</li>
-        </ul>
-        <p class="about-title">Tim Pengembang</p>
-        <p class="about-text">Dikembangkan oleh Tim HRD Simulator dengan HTML5, CSS3, dan Vanilla JavaScript.</p>
-        <div class="btn-row"><button type="button" class="btn-main" id="aboutClose">Tutup</button></div>
+    <div id="submodal-overlay" class="modal-overlay hidden">
+      <div class="submodal-card">
+        <button class="close-modal-btn" id="btn-close-submodal">✕</button>
+        <h2 id="submodal-title">Judul Panel</h2>
+        <div id="submodal-body"></div>
       </div>
     </div>
+  </div>
 
-  </main>
-</div>
-<script src="script.js"></script>
-<script>
+  <script src="script.js"></script>
+  <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js").catch(() => {});
