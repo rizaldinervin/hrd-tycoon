@@ -1,0 +1,19 @@
+{
+  "name": "hrd-simulator-office-life-tycoon",
+  "version": "1.4.0",
+  "private": true,
+  "description": "HRD Simulator: Office Life Tycoon v1.4.0 \u2014 Android APK Wrapper (Capacitor)",
+  "scripts": {
+    "cap:add": "cap add android",
+    "cap:sync": "cap sync android",
+    "patch": "node scripts/patch-android.js",
+    "open": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}
