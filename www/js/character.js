@@ -279,6 +279,12 @@ HRD.Character = (function () {
       growthBonus: !!(custom && custom.growthBonus),
       workload: "normal", // relaxed | normal | overtime
       warnings: 0,
+      lateCount: 0,
+      coachedAfterLate: false,
+      needsLateHearing: false,
+      lateReason: null,
+      lateToday: false,
+      attendanceHistory: [],
       trainedCount: 0,
       leaveRequested: false,
       pendingLeave: false,
@@ -411,14 +417,24 @@ HRD.Character = (function () {
       br_bandung: ["preset_hijab", "preset_review", "preset_cozygame", "preset_musisi", "preset_diva", "preset_misteri", "preset_sultan"],
       br_makassar: ["preset_menteri", "preset_sultan", "preset_solo", "preset_kombo", "preset_proplayer", "preset_vlog", "preset_santai", "preset_wali"],
       sub_logistik: ["preset_podcast", "preset_jenderal", "preset_dosen", "preset_menteri", "preset_wali", "preset_solo", "preset_kang_kacamata", "preset_gadget", "preset_komedian", "preset_mabar"],
-      sub_digital: ["preset_proplayer", "preset_gadget", "preset_bendahara", "preset_cozygame", "preset_misteri", "preset_kombo", "preset_hijab", "preset_review", "preset_musisi", "preset_parlemen", "preset_dosen", "preset_mabar"]
+      sub_digital: ["preset_proplayer", "preset_gadget", "preset_bendahara", "preset_cozygame", "preset_misteri", "preset_kombo", "preset_hijab", "preset_review", "preset_musisi", "preset_parlemen", "preset_dosen", "preset_mabar"],
+      br_medan: ["preset_jenderal", "preset_menteri", "preset_vlog", "preset_sultan", "preset_parlemen", "preset_santai", "preset_komedian"],
+      br_semarang: ["preset_senior", "preset_solo", "preset_bendahara", "preset_dosen", "preset_review", "preset_gadget", "preset_wali", "preset_hijab"],
+      br_bali: ["preset_diva", "preset_musisi", "preset_hijab", "preset_cozygame", "preset_sultan", "preset_review", "preset_mabar", "preset_kang_kacamata"],
+      br_lombok: ["preset_kang_kacamata", "preset_santai", "preset_vlog", "preset_hijab", "preset_wali", "preset_review", "preset_proplayer", "preset_misteri"],
+      sub_energi: ["preset_podcast", "preset_jenderal", "preset_menteri", "preset_bendahara", "preset_dosen", "preset_proplayer", "preset_kombo", "preset_solo", "preset_parlemen", "preset_mabar", "preset_gadget", "preset_sultan"]
     };
     const roleMap = {
       br_surabaya: "staff_ops",
       br_bandung: "marketing_spec",
       br_makassar: "staff_ops",
       sub_logistik: "staff_ops",
-      sub_digital: "it_support"
+      sub_digital: "it_support",
+      br_medan: "staff_ops",
+      br_semarang: "admin_office",
+      br_bali: "marketing_spec",
+      br_lombok: "marketing_spec",
+      sub_energi: "business_analyst"
     };
     const pList = presetMap[bid] || ["preset_dosen", "preset_gadget", "preset_review", "preset_mabar"];
     const leadApp = applyPresetToAppearance(pList[0], { heightScale: 1.02 });
@@ -472,12 +488,15 @@ HRD.Character = (function () {
     return { hrLeadChar: hrLeadChar, staff: staff };
   }
 
-  function createSingleBranchStaff(branchObj, indexNum, wsId) {
+  function createSingleBranchStaff(branchObj, indexNum, wsId, customRoleId, customPresetId) {
     const bid = branchObj.id;
     const presets = HRD.DATA.FACE_PRESETS || [];
-    const pr = presets.length > 0 ? presets[(indexNum * 3 + 5) % presets.length] : null;
+    const pr = customPresetId
+      ? presets.find(function (p) { return p.id === customPresetId; })
+      : (presets.length > 0 ? presets[(indexNum * 3 + 5) % presets.length] : null);
     const app = pr ? applyPresetToAppearance(pr.id, { heightScale: 0.97 + Math.random() * 0.07 }) : generateAppearance(null, "employee", indexNum + 20);
-    const emp = createEmployeeFromRole(bid === "br_bandung" ? "marketing_spec" : (bid === "sub_digital" ? "it_support" : "staff_ops"), wsId, indexNum + 30, {
+    const defaultRole = (bid === "br_bandung" || bid === "br_bali" || bid === "br_lombok") ? "marketing_spec" : (bid === "sub_digital" ? "it_support" : (bid === "sub_energi" ? "business_analyst" : "staff_ops"));
+    const emp = createEmployeeFromRole(customRoleId || defaultRole, wsId, indexNum + 30, {
       id: bid + "_staff_" + Date.now().toString(36) + "_" + indexNum,
       gender: app.gender,
       appearance: app,
@@ -625,7 +644,7 @@ HRD.Character = (function () {
 
   // Autonomous office life AI for employees, director, and HR manager
   function tickAutonomousAI(char, state, dt) {
-    if (char.onLeave || char.pendingLeave || char.inInterview || (char.path && char.path.length > 0)) return;
+    if (char.onLeave || char.pendingLeave || char.needsLateHearing || char.inInterview || (char.path && char.path.length > 0)) return;
     if (char.commuteState && char.commuteState !== "in_office") return;
     if (state.dayPhase === "closing" || state.dayPhase === "arriving") return;
     if (char.dramaTimer > 0) return;

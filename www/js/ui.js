@@ -41,6 +41,12 @@ HRD.UI = (function () {
     bindModals();
     bindSystemEvents();
     refreshMainMenuMeta();
+    setInterval(function () {
+      const st = HRD.Systems.getState();
+      if (st && st.activeCrisis && $("crisis-timer-pill")) {
+        $("crisis-timer-pill").textContent = Math.max(0, Math.ceil(st.activeCrisis.timeLeftSec)) + "d";
+      }
+    }, 350);
   }
 
   // ================= MAIN MENU =================
@@ -576,6 +582,19 @@ HRD.UI = (function () {
       HRD.Audio.playClick();
       openDramaModal();
     });
+    if ($("btn-open-active-crisis")) {
+      $("btn-open-active-crisis").addEventListener("click", function () {
+        HRD.Audio.playClick();
+        openCrisisModal();
+      });
+    }
+    if ($("btn-open-late-hearing")) {
+      $("btn-open-late-hearing").addEventListener("click", function () {
+        HRD.Audio.playClick();
+        const lateChar = findFirstLateChar();
+        if (lateChar) openLateHearingModal(lateChar.id);
+      });
+    }
 
     $("btn-cam-zoom-in").addEventListener("click", function () { HRD.Renderer.zoomBy(1.16); });
     $("btn-cam-zoom-out").addEventListener("click", function () { HRD.Renderer.zoomBy(0.86); });
@@ -653,6 +672,10 @@ HRD.UI = (function () {
     HRD.Systems.on("locationChanged", function () { closeInspector(); updateHUD(); buildRoomNavigator(); });
     HRD.Systems.on("closingWarning", function () { toast("16:40 — Sebentar lagi jam pulang (17:00) lewat Pintu Resepsionis!", "info"); });
     HRD.Systems.on("closingStarted", function () { updateHUD(); });
+    HRD.Systems.on("crisisTriggered", function () { updateHUD(); toast("🚨 KRISIS DARURAT! Tangani sebelum timer habis!", "danger"); });
+    HRD.Systems.on("crisisTimeout", function (info) { updateHUD(); toast("⏱️ " + (info.msg || "Krisis gagal ditangani!"), "danger"); });
+    HRD.Systems.on("latecomerArrived", function (info) { updateHUD(); toast("⏰ " + info.emp.name + " terlambat (#" + info.emp.lateCount + ") & menghadap HRD!", "warn"); });
+    HRD.Systems.on("liquidityCrisis", function () { updateHUD(); toast("🚨 Restrukturisasi paksa / dana talangan darurat akibat defisit kas!", "danger"); });
     HRD.Systems.on("evaluationReady", function (ev) {
       toast("Evaluasi Direktur Periode: Grade " + ev.grade + " (Bonus " + HRD.Systems.formatIDR(ev.bonusBudget) + ")", "success");
     });
@@ -717,6 +740,41 @@ HRD.UI = (function () {
       $("hud-mission-progress").textContent = m.progress + " / " + m.target + mUnit;
       const rem = Math.max(0, m.deadlineDay - st.day);
       $("hud-mission-deadline").textContent = "Sisa " + rem + " hari";
+    }
+
+    // Market Cycle & Difficulty Pill
+    const mktObj = HRD.Systems.getMarketCycleObj();
+    const diffObj = HRD.Systems.getDifficultyObj();
+    if ($("hud-market-title") && mktObj) {
+      $("hud-market-title").textContent = mktObj.icon + " " + mktObj.name;
+      $("hud-market-desc").textContent = mktObj.desc;
+    }
+    if ($("hud-diff-pill") && diffObj) {
+      $("hud-diff-pill").textContent = diffObj.id === "hardcore" ? "Hardcore" : (diffObj.id === "challenging" ? "Menantang" : "Normal");
+    }
+
+    // Active Timed Crisis Banner
+    const crBanner = $("crisis-banner");
+    if (crBanner) {
+      if (st.activeCrisis) {
+        crBanner.classList.remove("hidden");
+        $("crisis-alert-text").textContent = st.activeCrisis.title;
+        $("crisis-timer-pill").textContent = Math.max(0, Math.ceil(st.activeCrisis.timeLeftSec)) + "d";
+      } else {
+        crBanner.classList.add("hidden");
+      }
+    }
+
+    // Active Latecomer Hearing Banner
+    const lBanner = $("late-banner");
+    if (lBanner) {
+      const lateChar = findFirstLateChar();
+      if (lateChar) {
+        lBanner.classList.remove("hidden");
+        $("late-alert-text").textContent = lateChar.name + " (Telat #" + (lateChar.lateCount || 1) + ") menunggu sidang HRD!";
+      } else {
+        lBanner.classList.add("hidden");
+      }
     }
 
     // Active Drama Banner
@@ -811,6 +869,14 @@ HRD.UI = (function () {
   }
 
   // ================= CHARACTER INSPECTOR DRAWER =================
+  function findFirstLateChar() {
+    const st = HRD.Systems.getState();
+    if (!st) return null;
+    const br = HRD.Systems.getActiveBranch();
+    if (br) return (br.staff || []).find(function (s) { return s.needsLateHearing; }) || null;
+    return (st.employees || []).find(function (e) { return e.needsLateHearing; }) || null;
+  }
+
   function selectCharacter(charId) {
     selectedCharId = charId;
     if (!charId) {
@@ -855,28 +921,75 @@ HRD.UI = (function () {
     if (ch.kind === "branch_lead" || ch.kind === "branch_staff") {
       const br = HRD.Systems.getActiveBranch();
       const thm = HRD.Systems.getViewTheme();
+      const isDir = HRD.Systems.getCareerLevel() >= 5;
+      const wsPool = HRD.CONFIG.WORKSTATIONS.filter(function (w) { return w.minStage <= (br && br.targetHeadcount > 6 ? 3 : 2); });
+      const trk = HRD.Systems.evaluateTrackRecord(ch);
+
       body.innerHTML =
         '<div class="card-cream">' +
           '<div class="stat-row"><span>Lokasi</span><strong>' + esc(br ? br.name : "-") + '</strong></div>' +
           '<div class="stat-row"><span>Nuansa Kantor</span><strong>' + esc(thm ? thm.themeName : "-") + '</strong></div>' +
           (br ? '<div class="stat-row"><span>Kesehatan Cabang</span><strong>' + br.health + '% (Moral ' + Math.round(br.morale) + '%)</strong></div>' : '') +
-          (br ? '<div class="stat-row"><span>Laba Bersih / Hari</span><strong>' + HRD.Systems.formatIDR(br.dailyNet) + '</strong></div>' : '') +
+          '<div class="stat-row"><span>Track Record Hadir</span><strong>Telat ' + (ch.lateCount || 0) + 'x • SP ' + (ch.warnings || 0) + '</strong></div>' +
         '</div>' +
+        (ch.needsLateHearing ? (
+          '<button id="btn-insp-late-go" class="btn btn-danger btn-sm full-width">⏰ Buka Sidang Keterlambatan!</button>'
+        ) : '') +
         (br && br.activeIssue ? (
           '<div class="branch-issue-box"><strong>⚠ ' + esc(br.activeIssue.title) + '</strong><br>' + esc(br.activeIssue.desc) +
           '<br><button id="btn-insp-br-fix" class="btn btn-warn btn-sm full-width" style="margin-top:8px;">Selesaikan (' + HRD.Systems.formatIDR(br.activeIssue.fixCost) + ')</button></div>'
         ) : '') +
+        (ch.kind === "branch_staff" && isDir && br ? (
+          '<div class="card">' +
+            '<div class="card-title" style="font-size:12px;">👑 Kendali Direktur Cabang</div>' +
+            '<div class="field" style="margin-bottom:6px;"><label>Ubah Posisi / Jabatan</label><select id="insp-br-role">' +
+              HRD.CONFIG.ROLES.map(function (r) { return '<option value="' + r.id + '"' + (ch.roleId === r.id ? ' selected' : '') + '>' + esc(r.title) + '</option>'; }).join("") +
+            '</select></div>' +
+            '<div class="field" style="margin-bottom:6px;"><label>Pindah Meja Workstation</label><select id="insp-br-desk">' +
+              wsPool.map(function (w) { return '<option value="' + w.id + '"' + (ch.workstationId === w.id ? ' selected' : '') + '>' + esc(w.label) + '</option>'; }).join("") +
+            '</select></div>' +
+            '<div class="field" style="margin-bottom:8px;"><label>Beban Kerja</label><select id="insp-br-wl">' +
+              '<option value="relaxed"' + (ch.workload === "relaxed" ? ' selected' : '') + '>Santai</option>' +
+              '<option value="normal"' + (ch.workload === "normal" ? ' selected' : '') + '>Normal</option>' +
+              '<option value="overtime"' + (ch.workload === "overtime" ? ' selected' : '') + '>Lembur</option>' +
+            '</select></div>' +
+            '<div class="section-grid-2">' +
+              '<button id="btn-insp-br-promo" class="btn btn-primary btn-sm">Promosi Lv.' + Math.min(4, (ch.level || 1) + 1) + '</button>' +
+              '<button id="btn-insp-br-fire" class="btn btn-danger btn-sm">🔥 Pecat Staf</button>' +
+            '</div>' +
+          '</div>'
+        ) : (ch.kind === "branch_staff" ? '<p style="font-size:11.5px;color:#5E6A7C;text-align:center;">Capai jabatan <strong>Direktur (Lv.5)</strong> untuk mengatur posisi, meja, & memecat staf cabang secara langsung.</p>' : '')) +
+        '<button id="btn-insp-edit-face" class="btn btn-secondary btn-sm full-width">🎭 Ubah Wajah / Preset Tokoh</button>' +
         '<div class="section-grid-2">' +
           '<button id="btn-insp-br-hire" class="btn btn-teal btn-sm">Rekrut Lokal</button>' +
           '<button id="btn-insp-br-train" class="btn btn-sage btn-sm">Latih Tim</button>' +
         '</div>' +
         '<button id="btn-insp-br-hq" class="btn btn-primary btn-sm full-width">🏢 Kembali ke Kantor Pusat (HQ)</button>';
+
+      if ($("btn-insp-late-go")) $("btn-insp-late-go").addEventListener("click", function () { openLateHearingModal(ch.id); });
       if ($("btn-insp-br-fix")) {
         $("btn-insp-br-fix").addEventListener("click", function () {
           const r = HRD.Systems.branchAction(br.id, "resolve_issue");
           toast(r.ok ? "Isu cabang selesai!" : r.msg, r.ok ? "success" : "danger");
         });
       }
+      if ($("insp-br-role")) {
+        $("insp-br-role").addEventListener("change", function (e) { HRD.Systems.directorManageBranchStaff(br.id, ch.id, "role", e.target.value); });
+        $("insp-br-desk").addEventListener("change", function (e) { HRD.Systems.directorManageBranchStaff(br.id, ch.id, "desk", e.target.value); });
+        $("insp-br-wl").addEventListener("change", function (e) { HRD.Systems.directorManageBranchStaff(br.id, ch.id, "workload", e.target.value); });
+        $("btn-insp-br-promo").addEventListener("click", function () {
+          const r = HRD.Systems.directorManageBranchStaff(br.id, ch.id, "promote");
+          toast(r.ok ? "Staf cabang dipromosikan!" : r.msg, r.ok ? "success" : "warn");
+        });
+        $("btn-insp-br-fire").addEventListener("click", function () {
+          if (window.confirm("Yakin memecat " + ch.name + "? (" + trk.rating + ")")) {
+            HRD.Systems.directorManageBranchStaff(br.id, ch.id, "fire");
+            closeInspector();
+            toast("🔥 'Kamu saya pecat!' — " + ch.name + " berjalan keluar lewat Pintu Resepsionis.", "warn");
+          }
+        });
+      }
+      $("btn-insp-edit-face").addEventListener("click", function () { openFaceStudioModal(ch.id); });
       $("btn-insp-br-hire").addEventListener("click", function () {
         const r = HRD.Systems.branchAction(br.id, "hire");
         toast(r.ok ? "Staf baru berjalan masuk lewat Pintu Resepsionis!" : r.msg, r.ok ? "success" : "danger");
@@ -885,9 +998,7 @@ HRD.UI = (function () {
         const r = HRD.Systems.branchAction(br.id, "train");
         toast(r.ok ? "Pelatihan cabang selesai!" : r.msg, r.ok ? "success" : "danger");
       });
-      $("btn-insp-br-hq").addEventListener("click", function () {
-        HRD.Systems.setActiveLocation("hq");
-      });
+      $("btn-insp-br-hq").addEventListener("click", function () { HRD.Systems.setActiveLocation("hq"); });
       return;
     }
 
@@ -957,7 +1068,8 @@ HRD.UI = (function () {
         '<div class="stat-row"><span>Kepribadian</span><strong>' + esc(ch.personality.name) + '</strong></div>' +
         '<div class="stat-row"><span>Gaji Bulanan</span><strong>' + HRD.Systems.formatIDR(ch.salary) + '</strong></div>' +
         '<div class="stat-row"><span>Workstation</span><strong>' + esc(curWs ? curWs.label : "-") + '</strong></div>' +
-        '<div class="stat-row"><span>Peringatan (SP)</span><strong>' + ch.warnings + '</strong></div>' +
+        '<div class="stat-row"><span>Track Record Hadir</span><strong>Telat ' + (ch.lateCount || 0) + 'x • SP ' + (ch.warnings || 0) + '</strong></div>' +
+        (ch.needsLateHearing ? '<button id="btn-insp-hq-late" class="btn btn-danger btn-sm full-width" style="margin-top:6px;">⏰ Sidang Keterlambatan Sekarang!</button>' : '') +
         '<div class="field" style="margin-top:8px;">' +
           '<label>Jadwal & Beban Kerja</label>' +
           '<select id="insp-workload">' +
@@ -1015,6 +1127,7 @@ HRD.UI = (function () {
       $("btn-insp-leave-ok").addEventListener("click", function () { HRD.Systems.handleLeave(ch.id, true); toast("Cuti disetujui.", "success"); });
       $("btn-insp-leave-no").addEventListener("click", function () { HRD.Systems.handleLeave(ch.id, false); toast("Cuti ditolak.", "warn"); });
     }
+    if ($("btn-insp-hq-late")) $("btn-insp-hq-late").addEventListener("click", function () { openLateHearingModal(ch.id); });
     if ($("btn-insp-edit-face")) $("btn-insp-edit-face").addEventListener("click", function () { openFaceStudioModal(ch.id); });
     $("btn-insp-coach").addEventListener("click", function () {
       const r = HRD.Systems.coachEmployee(ch.id);
@@ -1502,6 +1615,7 @@ HRD.UI = (function () {
       '<div class="subtab-row">' +
         '<button type="button" class="subtab-btn' + (careerSubTab === "ladder" ? " active" : "") + '" data-ctab="ladder">🏆 Jenjang Karier</button>' +
         '<button type="button" class="subtab-btn' + (careerSubTab === "branches" ? " active" : "") + '" data-ctab="branches">🌐 Grup & Cabang (' + grp.totalEntities + ' Entitas' + (grp.issueCount ? ' • ' + grp.issueCount + ' Isu!' : '') + ')</button>' +
+        '<button type="button" class="subtab-btn' + (careerSubTab === "director" ? " active" : "") + '" data-ctab="director">👑 Kendali Direktur</button>' +
         '<button type="button" class="subtab-btn' + (careerSubTab === "perms" ? " active" : "") + '" data-ctab="perms">🔑 Hak Akses & Riwayat</button>' +
       '</div>';
 
@@ -1623,6 +1737,101 @@ HRD.UI = (function () {
             }).join("") +
           '</div>' +
         '</div>';
+    } else if (careerSubTab === "director") {
+      const isDir = cLv >= 5;
+      const ranking = HRD.Systems.getMarketRanking();
+      const pol = st.groupPolicy || { workStyle: "balanced", payPolicy: "standard" };
+      const themes = HRD.CONFIG.BRANCH_THEMES || {};
+      const themeKeys = Object.keys(themes);
+      const locOpts = [{ id: "hq", name: "🏢 Kantor Pusat (HQ)" }].concat(
+        (st.branches || []).map(function (b) { return { id: b.id, name: "🏬 " + b.name + " (" + b.city + ")" }; })
+      );
+      const allStaffOpts = [];
+      (st.employees || []).forEach(function (e) { allStaffOpts.push({ id: e.id, loc: "hq", label: "[HQ] " + e.name + " — " + e.roleTitle + " (Skill " + e.skill + ")" }); });
+      (st.branches || []).forEach(function (b) {
+        (b.staff || []).forEach(function (s) { allStaffOpts.push({ id: s.id, loc: b.id, label: "[" + b.city + "] " + s.name + " — " + s.roleTitle + " (Skill " + s.skill + ")" }); });
+      });
+
+      bodyHTML =
+        (!isDir ? (
+          '<div class="card" style="background:#FFF8E6;border:1.5px solid #B0822B;margin-bottom:12px;">' +
+            '<strong style="color:#8C6218;display:block;margin-bottom:4px;">🔒 Pratinjau Ruang Kendali Direktur Utama Grup (Lv.5)</strong>' +
+            '<p style="font-size:12px;color:#5C4A22;">Capai jabatan <strong>Direktur Utama Grup (Lv.5)</strong> untuk mengaktifkan kendali penuh: rekrutmen kustom cabang, mutasi staf lintas daerah, desain interior semua kantor, upgrade fasilitas per cabang, & kebijakan grup nasional!</p>' +
+          '</div>'
+        ) : '') +
+        '<div class="card" style="margin-bottom:12px;">' +
+          '<div class="card-title">🏆 Peringkat Konglomerasi Pasar Nasional (Kejar Posisi #1!)</div>' +
+          ranking.map(function (rk, idx) {
+            return '<div class="rank-row' + (rk.isPlayer ? ' is-player' : '') + '"><span>#' + (idx + 1) + ' ' + esc(rk.name) + '</span><strong>' + rk.score + ' Poin Valuasi</strong></div>';
+          }).join("") +
+        '</div>' +
+        '<div class="section-grid-2" style="margin-bottom:12px;">' +
+          '<div class="card">' +
+            '<div class="card-title">⚖️ Kebijakan Grup Nasional</div>' +
+            '<div class="field" style="margin-bottom:8px;"><label>Standar Jam Kerja Grup</label><select id="dir-pol-work"' + (isDir ? '' : ' disabled') + '>' +
+              '<option value="balanced"' + (pol.workStyle === "balanced" ? ' selected' : '') + '>Seimbang (Normal)</option>' +
+              '<option value="strict"' + (pol.workStyle === "strict" ? ' selected' : '') + '>Disiplin Ketat (Omzet +7%, Telat -28%, Lelah +15%)</option>' +
+              '<option value="flexible"' + (pol.workStyle === "flexible" ? ' selected' : '') + '>Fleksibel Modern (Lelah -15%, Omzet -5%)</option>' +
+            '</select></div>' +
+            '<div class="field"><label>Kebijakan Tunjangan & Biaya Grup</label><select id="dir-pol-pay"' + (isDir ? '' : ' disabled') + '>' +
+              '<option value="standard"' + (pol.payPolicy === "standard" ? ' selected' : '') + '>Standar Pasar</option>' +
+              '<option value="generous"' + (pol.payPolicy === "generous" ? ' selected' : '') + '>Sejahtera (Biaya +12%, Loyalitas & Retensi Kuat)</option>' +
+              '<option value="lean"' + (pol.payPolicy === "lean" ? ' selected' : '') + '>Efisiensi Ketat (Biaya -10%, Tekanan Moral)</option>' +
+            '</select></div>' +
+          '</div>' +
+          '<div class="card">' +
+            '<div class="card-title">🎨 Studio Desain Interior Kantor (Rp 12 Jt)</div>' +
+            '<div class="field" style="margin-bottom:7px;"><label>Pilih Kantor Target</label><select id="dir-theme-loc"' + (isDir ? '' : ' disabled') + '>' +
+              locOpts.map(function (lo) { return '<option value="' + lo.id + '">' + esc(lo.name) + '</option>'; }).join("") +
+            '</select></div>' +
+            '<div class="field" style="margin-bottom:9px;"><label>Pilih Tema Interior (11 Gaya Daerah)</label><select id="dir-theme-id"' + (isDir ? '' : ' disabled') + '>' +
+              themeKeys.map(function (tk) { return '<option value="' + tk + '">' + esc(themes[tk].themeName + " (" + themes[tk].cityTag + ")") + '</option>'; }).join("") +
+            '</select></div>' +
+            '<button id="btn-dir-apply-theme" class="btn btn-teal btn-sm full-width"' + (isDir ? '' : ' disabled') + '>Terapkan Desain Interior</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="section-grid-2" style="margin-bottom:12px;">' +
+          '<div class="card">' +
+            '<div class="card-title">📢 Rekrutmen Khusus ke Cabang (Rp 3,5 Jt HR)</div>' +
+            (st.branches.length === 0 ? '<p style="font-size:12px;color:#5E6A7C;">Buka minimal 1 cabang terlebih dahulu.</p>' : (
+              '<div class="field" style="margin-bottom:6px;"><label>Cabang Tujuan</label><select id="dir-rec-br"' + (isDir ? '' : ' disabled') + '>' +
+                st.branches.map(function (b) { return '<option value="' + b.id + '">' + esc(b.name + " (" + b.headcount + "/" + b.targetHeadcount + ")") + '</option>'; }).join("") +
+              '</select></div>' +
+              '<div class="field" style="margin-bottom:6px;"><label>Posisi / Jabatan</label><select id="dir-rec-role"' + (isDir ? '' : ' disabled') + '>' +
+                HRD.CONFIG.ROLES.map(function (r) { return '<option value="' + r.id + '">' + esc(r.title) + '</option>'; }).join("") +
+              '</select></div>' +
+              '<div class="field" style="margin-bottom:8px;"><label>Karikatur Tokoh</label><select id="dir-rec-preset"' + (isDir ? '' : ' disabled') + '><option value="">Acak Karikatur</option>' +
+                (HRD.DATA.FACE_PRESETS || []).map(function (p) { return '<option value="' + p.id + '">' + esc(p.label + " (" + p.group + ")") + '</option>'; }).join("") +
+              '</select></div>' +
+              '<button id="btn-dir-rec" class="btn btn-primary btn-sm full-width"' + (isDir ? '' : ' disabled') + '>Tempatkan Karyawan ke Cabang</button>'
+            )) +
+          '</div>' +
+          '<div class="card">' +
+            '<div class="card-title">✈️ Mutasi Karyawan Lintas Kantor</div>' +
+            (st.branches.length === 0 ? '<p style="font-size:12px;color:#5E6A7C;">Buka minimal 1 cabang terlebih dahulu.</p>' : (
+              '<div class="field" style="margin-bottom:6px;"><label>Pilih Karyawan</label><select id="dir-tr-emp"' + (isDir ? '' : ' disabled') + '>' +
+                allStaffOpts.map(function (so) { return '<option value="' + so.loc + '::' + so.id + '">' + esc(so.label) + '</option>'; }).join("") +
+              '</select></div>' +
+              '<div class="field" style="margin-bottom:8px;"><label>Pindahkan ke Kantor</label><select id="dir-tr-dest"' + (isDir ? '' : ' disabled') + '>' +
+                locOpts.map(function (lo) { return '<option value="' + lo.id + '">' + esc(lo.name) + '</option>'; }).join("") +
+              '</select></div>' +
+              '<button id="btn-dir-transfer" class="btn btn-sage btn-sm full-width"' + (isDir ? '' : ' disabled') + '>Jalankan Mutasi Sekarang</button>'
+            )) +
+          '</div>' +
+        '</div>' +
+        (st.branches.length > 0 ? (
+          '<div class="card">' +
+            '<div class="card-title">🏢 Upgrade Fasilitas per Cabang (Dari Kas Grup)</div>' +
+            '<div class="field" style="margin-bottom:10px;"><label>Pilih Cabang untuk Di-upgrade</label><select id="dir-up-br"' + (isDir ? '' : ' disabled') + '>' +
+              st.branches.map(function (b) { return '<option value="' + b.id + '">' + esc(b.name + " (" + (b.upgrades || []).length + "/4 terpasang)") + '</option>'; }).join("") +
+            '</select></div>' +
+            '<div class="section-grid-2">' +
+              (HRD.CONFIG.BRANCH_UPGRADES || []).map(function (bu) {
+                return '<div class="card-cream"><strong style="font-size:12.5px;display:block;margin-bottom:4px;">' + esc(bu.name) + '</strong><p style="font-size:11.5px;color:#5E6A7C;margin-bottom:7px;">' + esc(bu.desc) + '</p><button class="btn btn-primary btn-sm full-width btn-dir-br-up" data-buid="' + bu.id + '"' + (isDir ? '' : ' disabled') + '>Pasang — ' + HRD.Systems.formatIDR(bu.cost) + '</button></div>';
+              }).join("") +
+            '</div>' +
+          '</div>'
+        ) : '');
     } else {
       bodyHTML =
         '<div class="card" style="margin-bottom:12px;">' +
@@ -1672,6 +1881,41 @@ HRD.UI = (function () {
       b.addEventListener("click", function () {
         const res = HRD.Systems.branchAction(b.getAttribute("data-bid"), b.getAttribute("data-act"));
         toast(res.ok ? ("Aksi di " + res.branch.name + " berhasil!") : res.msg, res.ok ? "success" : "danger");
+      });
+    });
+    if ($("dir-pol-work")) {
+      $("dir-pol-work").addEventListener("change", function (e) { HRD.Systems.directorSetGroupPolicy("workStyle", e.target.value); toast("Kebijakan jam kerja grup diperbarui!", "success"); });
+      $("dir-pol-pay").addEventListener("change", function (e) { HRD.Systems.directorSetGroupPolicy("payPolicy", e.target.value); toast("Kebijakan tunjangan grup diperbarui!", "success"); });
+    }
+    if ($("btn-dir-apply-theme")) {
+      $("btn-dir-apply-theme").addEventListener("click", function () {
+        const loc = $("dir-theme-loc").value;
+        const thmId = $("dir-theme-id").value;
+        const r = HRD.Systems.directorSetOfficeTheme(loc, thmId);
+        if (r.ok) {
+          toast("Desain kantor diperbarui menjadi " + r.theme.themeName + "!", "success");
+          HRD.Systems.setActiveLocation(loc);
+          closePanel();
+        } else toast(r.msg, "danger");
+      });
+    }
+    if ($("btn-dir-rec")) {
+      $("btn-dir-rec").addEventListener("click", function () {
+        const r = HRD.Systems.directorRecruitToBranch($("dir-rec-br").value, $("dir-rec-role").value, $("dir-rec-preset").value);
+        toast(r.ok ? (r.staff.name + " ditempatkan di cabang!") : r.msg, r.ok ? "success" : "danger");
+      });
+    }
+    if ($("btn-dir-transfer")) {
+      $("btn-dir-transfer").addEventListener("click", function () {
+        const parts = ($("dir-tr-emp").value || "").split("::");
+        const r = HRD.Systems.directorTransferStaff(parts[1], parts[0], $("dir-tr-dest").value);
+        toast(r.ok ? "Mutasi karyawan antar-kantor berhasil!" : r.msg, r.ok ? "success" : "danger");
+      });
+    }
+    c.querySelectorAll(".btn-dir-br-up").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const r = HRD.Systems.directorBuyBranchUpgrade($("dir-up-br").value, b.getAttribute("data-buid"));
+        toast(r.ok ? "Fasilitas cabang berhasil dipasang!" : r.msg, r.ok ? "success" : "danger");
       });
     });
     c.querySelectorAll(".sel-br-mode").forEach(function (sel) {
@@ -1827,11 +2071,22 @@ HRD.UI = (function () {
 
   // 10. SETTINGS & SAVE/LOAD PANEL
   function renderSettingsPanel(c, st) {
+    const curDiff = (st && st.difficulty) || "challenging";
+    const diffs = HRD.CONFIG.DIFFICULTIES || {};
     c.innerHTML =
       '<div class="section-grid-2" style="margin-bottom:14px;">' +
         buildAudioControlsHTML(HRD.Audio.settings) +
         '<div class="card">' +
-          '<div class="card-title">Backup & Utilitas</div>' +
+          '<div class="card-title">Tingkat Tantangan & Utilitas</div>' +
+          '<div class="field" style="margin-bottom:10px;">' +
+            '<label for="sel-set-diff">Tingkat Kesulitan Permainan</label>' +
+            '<select id="sel-set-diff">' +
+              Object.keys(diffs).map(function (k) {
+                return '<option value="' + k + '"' + (curDiff === k ? ' selected' : '') + '>' + esc(diffs[k].label) + '</option>';
+              }).join("") +
+            '</select>' +
+            '<small style="font-size:11px;color:#5E6A7C;">' + esc((diffs[curDiff] && diffs[curDiff].desc) || "") + '</small>' +
+          '</div>' +
           '<div style="display:flex;flex-direction:column;gap:8px;">' +
             '<button id="btn-set-saveload" class="btn btn-teal">Kelola 3 Slot Simpan & Muat</button>' +
             '<button id="btn-set-export" class="btn btn-secondary">Ekspor Backup Save (.JSON)</button>' +
@@ -1839,9 +2094,51 @@ HRD.UI = (function () {
             '<button id="btn-set-reset" class="btn btn-danger">Reset Semua Progres</button>' +
           '</div>' +
         '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="card-title">📋 Backup / Pindah Progres via Teks (Anti-Hilang Saat Update APK Android)</div>' +
+        '<p style="font-size:11.5px;color:#5E6A7C;margin-bottom:7px;">Salin kode save ke Notes/WhatsApp sebelum reinstall, lalu tempel di sini untuk memulihkan seluruh perusahaan & cabang Anda!</p>' +
+        '<textarea id="txt-save-backup" class="text-backup-area" placeholder="Klik Salin Kode Save untuk mengekspor, atau tempel kode JSON di sini lalu klik Pulihkan..."></textarea>' +
+        '<div style="display:flex;gap:8px;margin-top:8px;">' +
+          '<button id="btn-copy-save-txt" class="btn btn-teal btn-sm" style="flex:1;">📋 Buat & Salin Kode Save</button>' +
+          '<button id="btn-load-save-txt" class="btn btn-primary btn-sm" style="flex:1;">📥 Pulihkan dari Kode Teks</button>' +
+        '</div>' +
       '</div>';
 
     wireAudioControls();
+    if ($("sel-set-diff")) {
+      $("sel-set-diff").addEventListener("change", function (e) {
+        HRD.Systems.setDifficulty(e.target.value);
+        toast("Kesulitan diubah ke " + HRD.Systems.getDifficultyObj().label + "!", "success");
+        renderPanelContent("settings");
+      });
+    }
+    if ($("btn-copy-save-txt")) {
+      $("btn-copy-save-txt").addEventListener("click", function () {
+        const code = HRD.Storage.exportTextCode(st);
+        $("txt-save-backup").value = code;
+        $("txt-save-backup").select();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(function () { toast("Kode save berhasil disalin ke clipboard!", "success"); }).catch(function () { toast("Kode muncul di kotak — salin manual jika perlu.", "info"); });
+        } else {
+          toast("Kode save siap di kotak teks — silakan Salin Semua.", "info");
+        }
+      });
+    }
+    if ($("btn-load-save-txt")) {
+      $("btn-load-save-txt").addEventListener("click", function () {
+        const raw = ($("txt-save-backup").value || "").trim();
+        const parsed = HRD.Storage.parseImportJSON(raw);
+        if (parsed && HRD.Systems.loadState(parsed)) {
+          HRD.Storage.autoSave(HRD.Systems.getState());
+          buildRoomNavigator();
+          closePanel();
+          toast("Seluruh progres & cabang berhasil dipulihkan!", "success");
+        } else {
+          toast("Kode backup teks tidak valid atau terpotong.", "danger");
+        }
+      });
+    }
     $("btn-set-saveload").addEventListener("click", function () { closePanel(); openSaveLoadModal("manage"); });
     $("btn-set-export").addEventListener("click", function () {
       const ok = HRD.Storage.exportJSON(st);
@@ -2070,6 +2367,93 @@ HRD.UI = (function () {
   }
 
   // ================= DRAMA & DIRECTOR MODALS =================
+  function openCrisisModal() {
+    const st = HRD.Systems.getState();
+    if (!st || !st.activeCrisis) return;
+    const cr = st.activeCrisis;
+    const emp1 = cr.emp1Id ? st.employees.find(function (e) { return e.id === cr.emp1Id; }) : null;
+
+    $("event-kicker").textContent = "🚨 KRISIS DARURAT • " + cr.category + " (" + Math.ceil(cr.timeLeftSec) + " DETIK)";
+    $("event-title").textContent = cr.title;
+    $("event-content").innerHTML =
+      '<div style="display:flex;gap:14px;align-items:center;margin-bottom:14px;">' +
+        '<canvas id="crisis-portrait" width="68" height="68" class="portrait-canvas"></canvas>' +
+        '<div>' +
+          '<p style="font-size:13.5px;line-height:1.5;color:#1B2A4A;margin-bottom:6px;">' + esc(cr.desc) + '</p>' +
+          '<span class="pill pill-danger">⏱️ Jika waktu habis: penalti otomatis berat!</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="choice-list">' +
+        cr.choices.map(function (ch, idx) {
+          return '<button class="choice-card btn-crisis-choice" data-idx="' + idx + '"><strong>' + (idx + 1) + '. ' + esc(ch.label) + '</strong><span>' + esc(ch.hint) + '</span></button>';
+        }).join("") +
+      '</div>';
+
+    $("event-backdrop").classList.remove("hidden");
+    HRD.Renderer.drawCharacterPortrait($("crisis-portrait"), emp1 || st.director, "angry");
+
+    $("event-content").querySelectorAll(".btn-crisis-choice").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const r = HRD.Systems.resolveCrisis(parseInt(b.getAttribute("data-idx"), 10));
+        if (r.ok) {
+          closeEventModal();
+          toast(r.resultText, "success");
+        } else {
+          toast(r.msg, "danger");
+        }
+      });
+    });
+  }
+
+  function openLateHearingModal(empId) {
+    const ch = findCharById(empId);
+    if (!ch) return;
+    const trk = HRD.Systems.evaluateTrackRecord(ch);
+    const logs = (ch.attendanceHistory || []).slice(0, 4);
+
+    $("event-kicker").textContent = "⏰ SIDANG KEDISIPLINAN & TRACK RECORD HRD";
+    $("event-title").textContent = ch.name + " — Terlambat #" + (ch.lateCount || 1);
+    $("event-content").innerHTML =
+      '<div style="display:flex;gap:14px;align-items:center;margin-bottom:12px;">' +
+        '<canvas id="late-portrait" width="72" height="72" class="portrait-canvas"></canvas>' +
+        '<div>' +
+          '<span class="pill ' + trk.badge + '" style="margin-bottom:5px;">' + esc(trk.rating) + '</span>' +
+          '<p style="font-size:13px;font-style:italic;color:#1B2A4A;line-height:1.45;">"' + esc(ch.lateReason || "Maaf Pak/Bu, saya terlambat hari ini...") + '"</p>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card-cream" style="margin-bottom:12px;">' +
+        '<div class="card-title" style="font-size:12.5px;">📋 Rapor Track Record Karyawan</div>' +
+        '<div class="stat-row"><span>Total Terlambat / SP</span><strong>' + (ch.lateCount || 0) + ' kali telat • ' + (ch.warnings || 0) + ' SP</strong></div>' +
+        '<div class="stat-row"><span>Pernah Coaching Disiplin?</span><strong>' + (ch.coachedAfterLate ? "Sudah (Masih Mengulang!)" : "Belum") + '</strong></div>' +
+        '<div class="stat-row"><span>Produktivitas / Integritas</span><strong>' + (ch.productivity || 70) + '% • ' + (ch.honest === false ? '<span style="color:#C54B4B;">CV Bermasalah!</span>' : 'Jujur') + '</strong></div>' +
+        (logs.length > 0 ? ('<ul style="font-size:11px;color:#5E6A7C;padding-left:16px;margin-top:6px;line-height:1.4;">' + logs.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join("") + '</ul>') : '') +
+      '</div>' +
+      '<div class="choice-list">' +
+        '<button class="choice-card btn-late-act" data-act="warn"><strong>1. Beri Peringatan Resmi (SP' + ((ch.warnings || 0) + 1) + ')</strong><span>Tegur tegas & catat SP pada track record kehadiran karyawan.</span></button>' +
+        '<button class="choice-card btn-late-act" data-act="coach"><strong>2. Sesi Coaching Disiplin & Pantau Track Record</strong><span>Beri pembinaan 1-on-1 untuk memperbaiki kedisiplinan (jika terulang, track record jadi buruk).</span></button>' +
+        '<button class="choice-card btn-late-act" data-act="fire" style="border-color:#C54B4B;background:' + (trk.isBad ? '#FFF0F0' : '#FFFFFF') + ';"><strong style="color:#C54B4B;">3. 🔥 "KAMU SAYA PECAT!!!"</strong><span>' + (trk.isBad ? 'Track record terbukti BURUK! Pecat tegas (+2 Reputasi, +40 XP) & langsung keluar lewat Pintu Resepsionis!' : 'Pecat langsung sekarang (catatan: belum berulang/coaching, Reputasi -3).') + '</span></button>' +
+      '</div>';
+
+    $("event-backdrop").classList.remove("hidden");
+    HRD.Renderer.drawCharacterPortrait($("late-portrait"), ch, "sad");
+
+    $("event-content").querySelectorAll(".btn-late-act").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const act = b.getAttribute("data-act");
+        const r = HRD.Systems.resolveLateHearing(ch.id, act);
+        if (r.ok) {
+          closeEventModal();
+          if (act === "fire") {
+            closeInspector();
+            toast('🔥 HRD: "Track record kamu buruk! KAMU SAYA PECAT!!!"', "danger");
+          } else {
+            toast(act === "coach" ? "Coaching disiplin tercatat di track record!" : "Peringatan SP diberikan!", "success");
+          }
+        }
+      });
+    });
+  }
+
   function openDramaModal() {
     const st = HRD.Systems.getState();
     if (!st || !st.activeDrama) return;
@@ -2238,6 +2622,8 @@ HRD.UI = (function () {
     closePanel: closePanel,
     openInterviewModal: openInterviewModal,
     openDramaModal: openDramaModal,
+    openCrisisModal: openCrisisModal,
+    openLateHearingModal: openLateHearingModal,
     closeAllModals: closeAllModals,
     selectCharacter: selectCharacter,
     getSelectedCharId: function () { return selectedCharId; },

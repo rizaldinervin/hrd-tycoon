@@ -2,7 +2,9 @@ const fs = require("fs");
 const path = require("path");
 
 const root = process.cwd();
-const androidMain = path.join(root, "android", "app", "src", "main");
+const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+const androidApp = path.join(root, "android", "app");
+const androidMain = path.join(androidApp, "src", "main");
 const resDir = path.join(androidMain, "res");
 
 // 1. Patch AndroidManifest.xml -> sensorLandscape + hardwareAccelerated
@@ -24,7 +26,50 @@ if (fs.existsSync(manifestPath)) {
   console.log("Patched AndroidManifest.xml (sensorLandscape + hardwareAccelerated)");
 }
 
-// 2. Patch strings.xml -> App Name
+// 2. Patch android/app/build.gradle -> Auto-increment versionCode + Fixed Persistent Keystore
+//    so future APKs UPDATE IN-PLACE without uninstalling the installed game!
+const buildGradlePath = path.join(androidApp, "build.gradle");
+const srcKeystore = path.join(root, "signing", "hrd-fixed-debug.jks");
+const dstKeystore = path.join(androidApp, "hrd-fixed-debug.jks");
+if (fs.existsSync(srcKeystore)) {
+  fs.copyFileSync(srcKeystore, dstKeystore);
+  console.log("Copied persistent signing keystore -> android/app/hrd-fixed-debug.jks");
+}
+if (fs.existsSync(buildGradlePath)) {
+  let gradle = fs.readFileSync(buildGradlePath, "utf8");
+  const baseCode = Number(pkg.androidVersionCode) || 10600;
+  const runNum = parseInt(process.env.GITHUB_RUN_NUMBER || "0", 10) || 0;
+  const finalVersionCode = baseCode + Math.min(runNum, 99);
+  const finalVersionName = pkg.version || "1.6.0";
+
+  gradle = gradle.replace(/versionCode\s+\d+/, "versionCode " + finalVersionCode);
+  gradle = gradle.replace(/versionName\s+"[^"]*"/, 'versionName "' + finalVersionName + '"');
+
+  const storePass = process.env.KEYSTORE_PASSWORD || "hrdsim2026";
+  const keyAlias = process.env.KEY_ALIAS || "hrdsimulator";
+  const keyPass = process.env.KEY_PASSWORD || "hrdsim2026";
+
+  if (fs.existsSync(dstKeystore) && !gradle.includes("signingConfigs {")) {
+    const signingBlock = `    signingConfigs {
+        fixedUpdate {
+            storeFile file("hrd-fixed-debug.jks")
+            storePassword "${storePass}"
+            keyAlias "${keyAlias}"
+            keyPassword "${keyPass}"
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.fixedUpdate
+        }`;
+    gradle = gradle.replace("    buildTypes {", signingBlock);
+  }
+
+  fs.writeFileSync(buildGradlePath, gradle, "utf8");
+  console.log("Patched android/app/build.gradle -> versionCode=" + finalVersionCode + ", versionName=" + finalVersionName + " (Persistent Keystore)");
+}
+
+// 3. Patch strings.xml -> App Name
 const stringsPath = path.join(resDir, "values", "strings.xml");
 if (fs.existsSync(stringsPath)) {
   let strXml = fs.readFileSync(stringsPath, "utf8");
@@ -34,7 +79,7 @@ if (fs.existsSync(stringsPath)) {
   console.log("Patched strings.xml");
 }
 
-// 3. Patch ic_launcher_background.xml -> Branded Navy #1B2A4A
+// 4. Patch ic_launcher_background.xml -> Branded Navy #1B2A4A
 const valuesDir = path.join(resDir, "values");
 fs.mkdirSync(valuesDir, { recursive: true });
 fs.writeFileSync(
@@ -42,9 +87,8 @@ fs.writeFileSync(
   '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#1B2A4A</color>\n</resources>\n',
   "utf8"
 );
-console.log("Updated ic_launcher_background.xml -> #1B2A4A");
 
-// 4. Copy pre-generated crisp mipmap launcher icons
+// 5. Copy pre-generated crisp mipmap launcher icons
 const densities = ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"];
 const iconSrc = path.join(root, "resources", "icon_sizes");
 for (const d of densities) {
@@ -64,7 +108,7 @@ for (const d of densities) {
 }
 console.log("Copied branded launcher icons (mdpi..xxxhdpi)");
 
-// 5. Write MainActivity.java -> Sticky Immersive Fullscreen + DOM Storage + Back Button
+// 6. Write MainActivity.java -> Sticky Immersive Fullscreen + DOM Storage + Back Button
 const javaPkgDir = path.join(androidMain, "java", "com", "rizaldinervin", "hrdsimulator");
 fs.mkdirSync(javaPkgDir, { recursive: true });
 const mainActivityJava = `package com.rizaldinervin.hrdsimulator;

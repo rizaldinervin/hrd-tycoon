@@ -62,6 +62,8 @@ window.HRD = window.HRD || {};
       HRD.Audio.playClick();
       if (hitBadge.type === "interview") {
         HRD.UI.openInterviewModal(hitBadge.char.id);
+      } else if (hitBadge.type === "late_hearing") {
+        HRD.UI.openLateHearingModal(hitBadge.char.id);
       } else if (hitBadge.type === "drama") {
         HRD.UI.openDramaModal();
       } else if (hitBadge.type === "leave" || hitBadge.type === "branch_issue") {

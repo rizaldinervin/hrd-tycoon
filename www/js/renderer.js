@@ -466,6 +466,41 @@ HRD.Renderer = (function () {
       ctx.fillStyle = "#38BDF8"; ctx.fillRect(-7, -8, 6, 14);
       ctx.fillStyle = "#A78BFA"; ctx.fillRect(3, -11, 6, 17);
       ctx.fillStyle = "#6EE7B7"; ctx.fillRect(13, -6, 6, 12);
+    } else if (dec === "heritage_mdn") {
+      ctx.translate(pm.x, pm.y); ctx.transform(1, 0.5, 0, 1, 0, 0);
+      ctx.fillStyle = "#1F4D3A"; ctx.strokeStyle = "#E4B963"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-22, -14, 44, 25, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#E4B963";
+      ctx.beginPath(); ctx.arc(0, -1, 7, Math.PI, 0); ctx.lineTo(7, 7); ctx.lineTo(-7, 7); ctx.closePath(); ctx.fill();
+    } else if (dec === "batik_smg") {
+      ctx.translate(pm.x, pm.y); ctx.transform(1, 0.5, 0, 1, 0, 0);
+      ctx.fillStyle = "#5D2523"; ctx.strokeStyle = "#E0B472"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(-22, -14, 44, 25, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#E0B472";
+      for (let bx = -12; bx <= 12; bx += 12) {
+        ctx.beginPath(); ctx.moveTo(bx, -8); ctx.lineTo(bx + 5, -1); ctx.lineTo(bx, 6); ctx.lineTo(bx - 5, -1); ctx.closePath(); ctx.fill();
+      }
+    } else if (dec === "tropical_bali") {
+      ctx.translate(pm.x, pm.y); ctx.transform(1, 0.5, 0, 1, 0, 0);
+      ctx.fillStyle = "#F5ECDC"; ctx.strokeStyle = "#8B5A2B"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-22, -14, 44, 25, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#F2B65A"; ctx.beginPath(); ctx.arc(0, -2, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#4B8673";
+      ctx.beginPath(); ctx.ellipse(-11, 4, 6, 3, -0.4, 0, Math.PI * 2); ctx.ellipse(11, 4, 6, 3, 0.4, 0, Math.PI * 2); ctx.fill();
+    } else if (dec === "sunset_lombok") {
+      ctx.translate(pm.x, pm.y); ctx.transform(1, 0.5, 0, 1, 0, 0);
+      ctx.fillStyle = "#F2A56B"; ctx.strokeStyle = "#1F426E"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(-23, -14, 46, 25, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#FFF0B8"; ctx.beginPath(); ctx.arc(6, -6, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#234B7C";
+      ctx.beginPath(); ctx.moveTo(-22, 10); ctx.lineTo(-7, -5); ctx.lineTo(6, 5); ctx.lineTo(15, -2); ctx.lineTo(22, 10); ctx.closePath(); ctx.fill();
+    } else if (dec === "energy_papua") {
+      ctx.translate(pm.x, pm.y); ctx.transform(1, 0.5, 0, 1, 0, 0);
+      ctx.fillStyle = "#16241E"; ctx.strokeStyle = "#E8B948"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(-24, -14, 48, 25, 3); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#E8B948"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-17, 5); ctx.lineTo(-8, -7); ctx.lineTo(0, 1); ctx.lineTo(9, -9); ctx.lineTo(18, 4); ctx.stroke();
+      ctx.fillStyle = "#6CD3B8"; ctx.fillRect(-16, 7, 32, 2);
     }
     ctx.restore();
   }
@@ -478,7 +513,7 @@ HRD.Renderer = (function () {
     const rows = HRD.CONFIG.GRID_ROWS;
     const hour = (state.timeMinutes || 480) / 60;
     const hasLobbyUp = state.upgrades && state.upgrades.indexOf("glass_lobby") !== -1;
-    const hasHrisUp = state.upgrades && state.upgrades.indexOf("smart_hr_archive") !== -1;
+    const hasHrisUp = activeBr ? (activeBr.upgrades && activeBr.upgrades.indexOf("br_hris") !== -1) : (state.upgrades && state.upgrades.indexOf("smart_hr_archive") !== -1);
     const hasLoungeUp = state.upgrades && state.upgrades.indexOf("acoustic_lounge") !== -1;
 
     const pTop = gridToIso(-0.5, -0.5, 0);
@@ -1081,7 +1116,8 @@ HRD.Renderer = (function () {
     ctx.fillRect(tc.x - 13.5, tc.y - 1.8, 3, 1.2);
     ctx.restore();
 
-    const hasErgo = state.upgrades && state.upgrades.indexOf("ergo_chairs") !== -1;
+    const _ebr = (HRD.Systems && HRD.Systems.getActiveBranch) ? HRD.Systems.getActiveBranch() : null;
+    const hasErgo = _ebr ? (_ebr.upgrades && _ebr.upgrades.indexOf("br_ergo") !== -1) : (state.upgrades && state.upgrades.indexOf("ergo_chairs") !== -1);
     drawSwivelChair(ws.seatX, ws.seatY, hasErgo ? theme.chairErgo : theme.chairFabric, hasErgo);
   }
 
@@ -1247,7 +1283,8 @@ HRD.Renderer = (function () {
     } else if (t === "coffee_table" || t === "pantry_table") {
       drawIsoBox(f.x, f.y, 1, 1, 12, "#DDBB8F", "#AE875A", "#916C43", 0, true);
     } else if (t === "pantry_counter") {
-      const pro = state.upgrades && state.upgrades.indexOf("espresso_pro") !== -1;
+      const _pbr = (HRD.Systems && HRD.Systems.getActiveBranch) ? HRD.Systems.getActiveBranch() : null;
+      const pro = _pbr ? (_pbr.upgrades && _pbr.upgrades.indexOf("br_espresso") !== -1) : (state.upgrades && state.upgrades.indexOf("espresso_pro") !== -1);
       const box = drawIsoBox(f.x, f.y, f.w, f.h, 23, pro ? "#F8F3EA" : "#F4F0E8", pro ? "#8B6240" : "#C8C1B4", pro ? "#6D4A2E" : "#B0A89B", 0, true);
       if (pro) {
         const tc = box.topCenter;
@@ -1264,7 +1301,8 @@ HRD.Renderer = (function () {
       }
     } else if (t === "coffee_machine") {
       const p = gridToIso(f.x, f.y, 24);
-      const pro = state.upgrades && state.upgrades.indexOf("espresso_pro") !== -1;
+      const _pbr = (HRD.Systems && HRD.Systems.getActiveBranch) ? HRD.Systems.getActiveBranch() : null;
+      const pro = _pbr ? (_pbr.upgrades && _pbr.upgrades.indexOf("br_espresso") !== -1) : (state.upgrades && state.upgrades.indexOf("espresso_pro") !== -1);
       ctx.save();
       ctx.fillStyle = pro ? "#1B2A4A" : "#374151";
       ctx.beginPath();
@@ -1686,6 +1724,9 @@ HRD.Renderer = (function () {
   }
 
   function getCharacterActionBadge(char, state) {
+    if (char.needsLateHearing) {
+      return { type: "late_hearing", text: "⏰ TELAT!", bg: "#C54B4B" };
+    }
     const _abr = (HRD.Systems && HRD.Systems.getActiveBranch) ? HRD.Systems.getActiveBranch() : null;
     if (_abr && _abr.activeIssue && char.kind === "branch_lead") {
       return { type: "branch_issue", text: "! ISU CABANG", bg: "#C98A2E" };

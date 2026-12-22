@@ -130,6 +130,12 @@ HRD.Storage = (function () {
       }
     },
 
+    exportTextCode: function (state) {
+      if (!state) return "";
+      const env = buildEnvelope(state, "Backup Teks Android");
+      return JSON.stringify(env);
+    },
+
     parseImportJSON: function (jsonText) {
       const parsed = safeParse(jsonText);
       if (!parsed) return null;

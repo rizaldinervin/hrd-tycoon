@@ -4,7 +4,7 @@
 window.HRD = window.HRD || {};
 
 HRD.CONFIG = {
-  VERSION: "1.5.0",
+  VERSION: "1.6.0",
   GRID_COLS: 24,
   GRID_ROWS: 18,
   TILE_W: 64,
@@ -309,6 +309,81 @@ HRD.CONFIG = {
       targetHeadcount: 12,
       hrLead: "Vania Permata",
       desc: "Perusahaan anak berbasis teknologi bernilai tambah tinggi; sangat memperkuat posisi menuju Direktur."
+    },
+    {
+      id: "br_medan",
+      name: "Cabang Medan",
+      entityType: "Cabang",
+      city: "Medan",
+      sector: "Perkebunan & Niaga Sumatera",
+      minCareer: 3,
+      openCost: 44000000,
+      baseDailyRev: 3900000,
+      baseDailyCost: 2200000,
+      initialHeadcount: 4,
+      targetHeadcount: 7,
+      hrLead: "Taufik Siregar",
+      desc: "Pusat perdagangan Sumatera Utara dengan potensi pasar agribisnis dan distribusi lintas pulau."
+    },
+    {
+      id: "br_semarang",
+      name: "Cabang Semarang",
+      entityType: "Cabang",
+      city: "Semarang",
+      sector: "Manufaktur & Pelabuhan",
+      minCareer: 3,
+      openCost: 52000000,
+      baseDailyRev: 4600000,
+      baseDailyCost: 2600000,
+      initialHeadcount: 5,
+      targetHeadcount: 8,
+      hrLead: "Laras Utami",
+      desc: "Penghubung jalur pantura dan pelabuhan Tanjung Emas yang memperkuat rantai pasok Jawa Tengah."
+    },
+    {
+      id: "br_bali",
+      name: "Cabang Denpasar (Bali)",
+      entityType: "Cabang",
+      city: "Denpasar",
+      sector: "Pariwisata & Hospitality",
+      minCareer: 4,
+      openCost: 68000000,
+      baseDailyRev: 6100000,
+      baseDailyCost: 3450000,
+      initialHeadcount: 5,
+      targetHeadcount: 8,
+      hrLead: "Putri Kusuma",
+      desc: "Kantor gaya resort di Bali untuk ekspansi layanan hospitality, event internasional, dan klien global."
+    },
+    {
+      id: "br_lombok",
+      name: "Cabang Mataram (Lombok)",
+      entityType: "Cabang",
+      city: "Lombok",
+      sector: "Pariwisata & Agribisnis NTB",
+      minCareer: 4,
+      openCost: 72000000,
+      baseDailyRev: 6500000,
+      baseDailyCost: 3650000,
+      initialHeadcount: 5,
+      targetHeadcount: 8,
+      hrLead: "Galih Pratama",
+      desc: "Hub pertumbuhan NTB & koridor Mandalika dengan kombinasi pariwisata pesisir dan ekspor komoditas."
+    },
+    {
+      id: "sub_energi",
+      name: "PT Cendrawasih Energi & Mineral",
+      entityType: "Perusahaan Anak",
+      city: "Jayapura",
+      sector: "Energi & Pertambangan Papua",
+      minCareer: 4,
+      openCost: 135000000,
+      baseDailyRev: 12800000,
+      baseDailyCost: 7400000,
+      initialHeadcount: 8,
+      targetHeadcount: 12,
+      hrLead: "Mahendra Wibowo",
+      desc: "Perusahaan anak strategis di kawasan timur Indonesia dengan omzet terbesar namun standar K3 & kedisiplinan tinggi."
     }
   ],
 
@@ -487,8 +562,187 @@ HRD.CONFIG = {
         ["rgba(30, 41, 66, 0.22)", "rgba(79, 209, 197, 0.46)"],
         ["rgba(75, 100, 136, 0.22)", "rgba(79, 209, 197, 0.42)"]
       ]
+    },
+    br_medan: {
+      id: "br_medan",
+      themeName: "Heritage Deli & Zamrud",
+      cityTag: "Medan • Hub Sumatera",
+      accentDecor: "heritage_mdn",
+      signBg: "#1F4D3A", signBgUp: "#153628", signBorder: "#E4B963", signBorderUp: "#FFE08C", signText: "#FAF6E8",
+      bgMorning: ["#1C3B31", "#11241F"], bgDay: ["#214338", "#122922"], bgLate: ["#2C2930", "#18161E"],
+      skyMorning: ["#8CC4B4", "#EAF7F2"], skyDay: ["#7BB8AC", "#E5F3F0"], skyGolden: ["#E4A860", "#FDE5BC"],
+      slabLeft: "#162A22", slabRight: "#223E32", slabAccent: "rgba(228, 185, 99, 0.55)",
+      wallNorth: "#EDE6D4", wallSouth: "#E1D8C3", wallTrimNorth: "#1F4D3A", wallTrimSouth: "#153628", baseboard: "#6B4526",
+      deskTop: "#C6955E", deskLeft: "#8F653A", deskRight: "#724E2A",
+      chairFabric: "#2B5E48", chairErgo: "#B5862A",
+      sofaTop: "#4B8268", sofaLeft: "#35614C", sofaRight: "#264A39",
+      glassTint: "rgba(150, 214, 192, 0.34)", monitorGlow: "#D2F2E4",
+      floors: {
+        carpet_navy: ["#245440", "#1E4636"], wood_warm: ["#D4AE7A", "#C8A06A"],
+        cream_tile: ["#F7F2E4", "#EDE6D4"], sage_carpet: ["#B8CCA8", "#AABF9A"],
+        hallway: ["#E4E6DC", "#DADDD1"], cream_wood: ["#EFE5CF", "#E5D9BF"],
+        pantry_tile: ["#F5F2E8", "#E3ECE2"], sage_lounge: ["#C4D4BA", "#B7C9AC"],
+        marble_cream: ["#FAF6EB", "#F0EADE"], expansion_zone: ["#CFD4CA", "#C5CBC0"],
+        expansion_unlocked: ["#EAE0C8", "#E0D4B9"]
+      },
+      rugs: [
+        ["rgba(31, 77, 58, 0.38)", "rgba(228, 185, 99, 0.68)"],
+        ["rgba(143, 101, 58, 0.18)", "rgba(114, 78, 42, 0.36)"],
+        ["rgba(31, 77, 58, 0.18)", "rgba(228, 185, 99, 0.44)"],
+        ["rgba(75, 130, 104, 0.22)", "rgba(38, 74, 57, 0.36)"]
+      ]
+    },
+    br_semarang: {
+      id: "br_semarang",
+      themeName: "Batik Pesisir & Bata Klasik",
+      cityTag: "Semarang • Kota Lama",
+      accentDecor: "batik_smg",
+      signBg: "#6B2D2C", signBgUp: "#4E1F1E", signBorder: "#E0B472", signBorderUp: "#F5CE8B", signText: "#FDF4EA",
+      bgMorning: ["#382A38", "#221A24"], bgDay: ["#3D2F3E", "#241C27"], bgLate: ["#3C2428", "#201418"],
+      skyMorning: ["#92BBD6", "#EAF2F7"], skyDay: ["#82AECB", "#E4EEF5"], skyGolden: ["#E38E58", "#FCD6AE"],
+      slabLeft: "#2C1B1A", slabRight: "#422726", slabAccent: "rgba(224, 180, 114, 0.55)",
+      wallNorth: "#EEDFD1", wallSouth: "#E3D0BF", wallTrimNorth: "#7D3532", wallTrimSouth: "#5D2523", baseboard: "#5E3828",
+      deskTop: "#D5A879", deskLeft: "#9E7247", deskRight: "#7F5934",
+      chairFabric: "#6B3A3A", chairErgo: "#2E5B70",
+      sofaTop: "#A66A56", sofaLeft: "#824F3E", sofaRight: "#663D2F",
+      glassTint: "rgba(182, 208, 224, 0.35)", monitorGlow: "#F8E3C6",
+      floors: {
+        carpet_navy: ["#5B3236", "#4D292D"], wood_warm: ["#D8B185", "#CCA274"],
+        cream_tile: ["#F6EDE5", "#ECE0D4"], sage_carpet: ["#CFAF98", "#C3A188"],
+        hallway: ["#E6DDD6", "#DDD2C9"], cream_wood: ["#F0E2D4", "#E6D5C4"],
+        pantry_tile: ["#F6EFE9", "#E7DCD4"], sage_lounge: ["#D9C0B0", "#CEB3A2"],
+        marble_cream: ["#FAF3EC", "#EFE5DB"], expansion_zone: ["#D6CCC6", "#CCC0B9"],
+        expansion_unlocked: ["#EADACA", "#E0CEBC"]
+      },
+      rugs: [
+        ["rgba(107, 45, 44, 0.36)", "rgba(224, 180, 114, 0.68)"],
+        ["rgba(94, 56, 40, 0.18)", "rgba(94, 56, 40, 0.38)"],
+        ["rgba(46, 91, 112, 0.18)", "rgba(224, 180, 114, 0.42)"],
+        ["rgba(166, 106, 86, 0.22)", "rgba(102, 61, 47, 0.36)"]
+      ]
+    },
+    br_bali: {
+      id: "br_bali",
+      themeName: "Resort Tropis Ubud Modern",
+      cityTag: "Denpasar • Bali Hub",
+      accentDecor: "tropical_bali",
+      signBg: "#8B5A2B", signBgUp: "#6A421D", signBorder: "#F2D18A", signBorderUp: "#FFE4A6", signText: "#FFFDF5",
+      bgMorning: ["#224A4F", "#143036"], bgDay: ["#255459", "#15343A"], bgLate: ["#45303A", "#221822"],
+      skyMorning: ["#7FD4DF", "#EEFAFC"], skyDay: ["#68C8D8", "#E8F8FA"], skyGolden: ["#F49A64", "#FDE4B8"],
+      slabLeft: "#2A241C", slabRight: "#3F3528", slabAccent: "rgba(242, 209, 138, 0.58)",
+      wallNorth: "#F2EBDD", wallSouth: "#E8DEC9", wallTrimNorth: "#8B5A2B", wallTrimSouth: "#6B431E", baseboard: "#7A5229",
+      deskTop: "#EBD5B0", deskLeft: "#C9AD7F", deskRight: "#AC9064",
+      chairFabric: "#4B8673", chairErgo: "#C78D3B",
+      sofaTop: "#7AB39B", sofaLeft: "#5B917B", sofaRight: "#457260",
+      glassTint: "rgba(136, 224, 218, 0.35)", monitorGlow: "#C8F5EA",
+      floors: {
+        carpet_navy: ["#397268", "#306259"], wood_warm: ["#E8CFA4", "#DEC293"],
+        cream_tile: ["#FAF5EA", "#F2EAD9"], sage_carpet: ["#B8D8C2", "#A9CCB4"],
+        hallway: ["#EDE9DE", "#E3DDD0"], cream_wood: ["#F5ECDC", "#ECE0CA"],
+        pantry_tile: ["#F9F7F0", "#E3F2EE"], sage_lounge: ["#C5E0CE", "#B8D6C2"],
+        marble_cream: ["#FDFBF4", "#F5F0E4"], expansion_zone: ["#D9D5C9", "#CFCBC0"],
+        expansion_unlocked: ["#F1E6D0", "#E8DAC0"]
+      },
+      rugs: [
+        ["rgba(139, 90, 43, 0.28)", "rgba(242, 209, 138, 0.72)"],
+        ["rgba(75, 134, 115, 0.18)", "rgba(69, 114, 96, 0.38)"],
+        ["rgba(75, 134, 115, 0.18)", "rgba(242, 209, 138, 0.45)"],
+        ["rgba(199, 141, 59, 0.18)", "rgba(139, 90, 43, 0.34)"]
+      ]
+    },
+    br_lombok: {
+      id: "br_lombok",
+      themeName: "Pesisir Sasak & Senja Rinjani",
+      cityTag: "Mataram • Lombok NTB",
+      accentDecor: "sunset_lombok",
+      signBg: "#1F426E", signBgUp: "#152E4F", signBorder: "#F0A854", signBorderUp: "#FFC57A", signText: "#FFF8F0",
+      bgMorning: ["#21466E", "#132B45"], bgDay: ["#25517A", "#14304D"], bgLate: ["#4B2E3E", "#261826"],
+      skyMorning: ["#7AC6EB", "#EEF8FD"], skyDay: ["#62B6E4", "#E6F4FC"], skyGolden: ["#F28A5B", "#FCD6A7"],
+      slabLeft: "#18283E", slabRight: "#263D5C", slabAccent: "rgba(240, 168, 84, 0.58)",
+      wallNorth: "#F1ECE2", wallSouth: "#E6DFD1", wallTrimNorth: "#234B7C", wallTrimSouth: "#19375C", baseboard: "#A66A38",
+      deskTop: "#E7CA9E", deskLeft: "#BD9B6B", deskRight: "#9E7E52",
+      chairFabric: "#2C5E8F", chairErgo: "#D47A3C",
+      sofaTop: "#6A94B8", sofaLeft: "#4F7799", sofaRight: "#3B5C78",
+      glassTint: "rgba(142, 212, 240, 0.36)", monitorGlow: "#CCEBF8",
+      floors: {
+        carpet_navy: ["#274E78", "#204266"], wood_warm: ["#E4C696", "#D9B986"],
+        cream_tile: ["#FAF7F0", "#F0EBE0"], sage_carpet: ["#A8C8D8", "#9ABCCF"],
+        hallway: ["#E8ECEF", "#DEE4E9"], cream_wood: ["#F5EEE0", "#ECE3D0"],
+        pantry_tile: ["#F7F6F0", "#DFEEF4"], sage_lounge: ["#BDD4E0", "#B0CAD8"],
+        marble_cream: ["#FDFBF6", "#F3EFE6"], expansion_zone: ["#D2D8DE", "#C7CFD6"],
+        expansion_unlocked: ["#EFE6D4", "#E6DAC5"]
+      },
+      rugs: [
+        ["rgba(31, 66, 110, 0.38)", "rgba(240, 168, 84, 0.72)"],
+        ["rgba(212, 122, 60, 0.16)", "rgba(166, 106, 56, 0.36)"],
+        ["rgba(35, 75, 124, 0.18)", "rgba(240, 168, 84, 0.44)"],
+        ["rgba(106, 148, 184, 0.22)", "rgba(59, 92, 120, 0.36)"]
+      ]
+    },
+    sub_energi: {
+      id: "sub_energi",
+      themeName: "Komando Energi & Mineral Papua",
+      cityTag: "Jayapura • Energi Papua",
+      accentDecor: "energy_papua",
+      signBg: "#1F2E28", signBgUp: "#14201B", signBorder: "#E8B948", signBorderUp: "#FFD46B", signText: "#FFF9E8",
+      bgMorning: ["#1B2D2B", "#101B1A"], bgDay: ["#1E3330", "#111F1E"], bgLate: ["#242622", "#141614"],
+      skyMorning: ["#7CB3A8", "#E4F2EF"], skyDay: ["#6DA49C", "#DFEEEC"], skyGolden: ["#DCA056", "#F7D9A8"],
+      slabLeft: "#141D1B", slabRight: "#202E2B", slabAccent: "rgba(232, 185, 72, 0.65)",
+      wallNorth: "#D6DDD8", wallSouth: "#C8D1CB", wallTrimNorth: "#233A31", wallTrimSouth: "#192B24", baseboard: "#C2922B",
+      deskTop: "#C6B69C", deskLeft: "#8A7B63", deskRight: "#6E614C",
+      chairFabric: "#2F4A40", chairErgo: "#D4A028",
+      sofaTop: "#4E6E61", sofaLeft: "#3A5449", sofaRight: "#2B4037",
+      glassTint: "rgba(138, 206, 186, 0.34)", monitorGlow: "#B9F2DA",
+      floors: {
+        carpet_navy: ["#263F36", "#1F352D"], wood_warm: ["#C6B292", "#BAA482"],
+        cream_tile: ["#E7ECE8", "#DCE3DE"], sage_carpet: ["#9CB2A4", "#8EA697"],
+        hallway: ["#D4DCD7", "#C9D3CD"], cream_wood: ["#E3E4DC", "#D8DACF"],
+        pantry_tile: ["#EAEDE8", "#D9E7E0"], sage_lounge: ["#B4C4BA", "#A7B9AE"],
+        marble_cream: ["#EFF2EE", "#E4E9E4"], expansion_zone: ["#C0C9C4", "#B5C0BA"],
+        expansion_unlocked: ["#DCE0D5", "#D1D6C9"]
+      },
+      rugs: [
+        ["rgba(31, 46, 40, 0.44)", "rgba(232, 185, 72, 0.74)"],
+        ["rgba(194, 146, 43, 0.16)", "rgba(148, 108, 28, 0.38)"],
+        ["rgba(35, 58, 49, 0.22)", "rgba(232, 185, 72, 0.48)"],
+        ["rgba(78, 110, 97, 0.22)", "rgba(43, 64, 55, 0.38)"]
+      ]
     }
   },
+
+  // Per-Branch Facility Upgrades (Director Executive Command v1.6.0)
+  BRANCH_UPGRADES: [
+    { id: "br_espresso", name: "Espresso Bar Cabang", cost: 6500000, moraleBonus: 6, prodBonus: 2, desc: "Mesin kopi premium khusus cabang: moral +6 & energi lebih awet." },
+    { id: "br_ergo", name: "Kursi Ergonomis Cabang", cost: 9500000, moraleBonus: 2, prodBonus: 8, desc: "Workstation nyaman: produktivitas cabang +8% setiap hari." },
+    { id: "br_exec_meet", name: "Ruang Rapat Executive", cost: 11000000, moraleBonus: 4, prodBonus: 5, issueReduction: 0.38, desc: "Koordinasi rapi: risiko isu operasional cabang turun 38%." },
+    { id: "br_hris", name: "Absensi & HRIS Cabang", cost: 8000000, moraleBonus: 0, prodBonus: 4, lateReduction: 0.45, desc: "Monitoring kehadiran ketat: risiko keterlambatan cabang turun 45%." }
+  ],
+
+  // Challenge Modes (v1.6.0)
+  DIFFICULTIES: {
+    normal: { id: "normal", label: "Normal (Seimbang)", revMul: 0.96, opsMul: 1.05, crisisRate: 0.26, lateRate: 0.36, poachRisk: 0.18, desc: "Tantangan dinamis dengan krisis & siklus pasar moderat." },
+    challenging: { id: "challenging", label: "Menantang (Direkomendasikan)", revMul: 0.86, opsMul: 1.22, crisisRate: 0.40, lateRate: 0.50, poachRisk: 0.30, desc: "Margin lebih ketat, krisis bertimer lebih sering, kompetitor agresif membajak talenta." },
+    hardcore: { id: "hardcore", label: "Hardcore Eksekutif", revMul: 0.78, opsMul: 1.38, crisisRate: 0.55, lateRate: 0.65, poachRisk: 0.42, desc: "Tekanan kas tinggi, audit ketat, karyawan mudah burnout & telat bila tidak dikelola presisi!" }
+  },
+
+  // Dynamic Economic Market Cycles (rotates every 4 workdays)
+  MARKET_CYCLES: [
+    { id: "stable", name: "Pasar Stabil", icon: "⚖️", revMul: 1.0, costMul: 1.0, fatigueMul: 1.0, desc: "Kondisi ekonomi normal. Fokus membangun tim & cabang." },
+    { id: "boom", name: "Booming Proyek", icon: "🚀", revMul: 1.22, costMul: 1.08, fatigueMul: 1.22, desc: "Order melonjak (+22% pendapatan), namun beban kerja lebih cepat menguras energi." },
+    { id: "recession", name: "Lesu / Resesi", icon: "📉", revMul: 0.78, costMul: 1.06, fatigueMul: 1.0, desc: "Daya beli turun (-22% pendapatan). Efisiensi biaya & jaga kas agar tidak defisit!" },
+    { id: "talent_war", name: "Perang Talenta", icon: "⚔️", revMul: 1.04, costMul: 1.04, fatigueMul: 1.05, desc: "Kompetitor gencar membajak karyawan berprestasi dengan loyalitas rendah!" },
+    { id: "audit_season", name: "Musim Audit & K3", icon: "🛡️", revMul: 0.96, costMul: 1.10, fatigueMul: 1.0, desc: "Inspeksi ketat integritas & kepatuhan. Rekrutan manipulatif berisiko denda besar!" }
+  ],
+
+  // Rival National Groups for Competitive Endgame Leaderboard
+  COMPETITORS: [
+    { id: "comp_1", name: "Grup Nusantara Mega", baseScore: 420, dailyGrowth: 12 },
+    { id: "comp_2", name: "PT Garuda Niaga Holdings", baseScore: 680, dailyGrowth: 18 },
+    { id: "comp_3", name: "Pacific Digital Corp", baseScore: 980, dailyGrowth: 24 },
+    { id: "comp_4", name: "Mandala Konglomerasi Tbk", baseScore: 1450, dailyGrowth: 30 },
+    { id: "comp_5", name: "Archipelago Apex Group", baseScore: 2150, dailyGrowth: 38 }
+  ],
+
 
   // 10 Mandatory Architectural Rooms + Central Corridor
   ROOMS: [

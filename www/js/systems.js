@@ -154,6 +154,20 @@ HRD.Systems = (function () {
     if (!Array.isArray(state.departingChars)) state.departingChars = [];
     if (!state.dayPhase) state.dayPhase = "working";
     if (typeof state.endlessMissionCursor !== "number") state.endlessMissionCursor = 0;
+    if (!state.difficulty) state.difficulty = "challenging";
+    if (!state.marketCycleId) state.marketCycleId = "stable";
+    if (!state.groupPolicy) state.groupPolicy = { workStyle: "balanced", payPolicy: "standard" };
+    if (typeof state.liquidityWarningDays !== "number") state.liquidityWarningDays = 0;
+    if (typeof state.crisisCooldownHours !== "number") state.crisisCooldownHours = 2;
+    if (typeof state.lastLateCheckDay !== "number") state.lastLateCheckDay = 0;
+
+    const ensureAttendFields = function (e) {
+      if (!e) return;
+      if (typeof e.lateCount !== "number") e.lateCount = 0;
+      if (!Array.isArray(e.attendanceHistory)) e.attendanceHistory = [];
+      if (typeof e.warnings !== "number") e.warnings = 0;
+    };
+    (state.employees || []).forEach(ensureAttendFields);
 
     state.branches.forEach(function (br) {
       if (!br.hrLeadChar || !Array.isArray(br.staff) || br.staff.length === 0) {
@@ -162,6 +176,8 @@ HRD.Systems = (function () {
         br.staff = team.staff;
       }
       if (!Array.isArray(br.departingChars)) br.departingChars = [];
+      if (!Array.isArray(br.upgrades)) br.upgrades = [];
+      br.staff.forEach(ensureAttendFields);
     });
 
     if (state.activeLocationId !== "hq" && !state.branches.some(function (b) { return b.id === state.activeLocationId; })) {
@@ -178,10 +194,45 @@ HRD.Systems = (function () {
     return state.branches.find(function (b) { return b.id === state.activeLocationId; }) || null;
   }
 
+  function getDifficultyObj() {
+    const diffs = HRD.CONFIG.DIFFICULTIES || {};
+    const id = (state && state.difficulty) ? state.difficulty : "challenging";
+    return diffs[id] || diffs.challenging || diffs.normal;
+  }
+
+  function getMarketCycleObj() {
+    const cycles = HRD.CONFIG.MARKET_CYCLES || [];
+    const id = (state && state.marketCycleId) ? state.marketCycleId : "stable";
+    return cycles.find(function (c) { return c.id === id; }) || cycles[0];
+  }
+
   function getViewTheme() {
     const loc = getActiveLocationId();
     const themes = HRD.CONFIG.BRANCH_THEMES || {};
+    if (loc === "hq") {
+      const customHq = state && state.hqThemeId;
+      return (customHq && themes[customHq]) ? themes[customHq] : themes.hq;
+    }
+    const br = getActiveBranch();
+    if (br && br.themeId && themes[br.themeId]) return themes[br.themeId];
     return themes[loc] || themes.hq;
+  }
+
+  function seatOnTimeStaff(list, br) {
+    if (!Array.isArray(list)) return;
+    list.forEach(function (ch) {
+      if (!ch || ch.onLeave || ch.pendingLeave || ch.needsLateHearing) return;
+      if (ch.commuteState === "waiting_door" || ch.commuteState === "arriving") {
+        const spot = getHomeSpotForChar(ch, br);
+        ch.x = spot.x;
+        ch.y = spot.y;
+        ch.facing = spot.facing;
+        ch.activity = spot.activity;
+        ch.path = [];
+        ch.commuteState = "in_office";
+        ch.arrivalDelay = 0;
+      }
+    });
   }
 
   function setActiveLocation(locId) {
@@ -190,6 +241,9 @@ HRD.Systems = (function () {
     if (locId === "hq") {
       state.activeLocationId = "hq";
       HRD.Pathfinding.rebuildGrid(state.stage || 1);
+      if (state.timeMinutes >= HRD.CONFIG.WORK_START_HOUR * 60 && state.dayPhase !== "closing") {
+        seatOnTimeStaff([state.director, state.hrManager].concat(state.employees, state.candidates), null);
+      }
       HRD.Audio.playDoor();
       HRD.Renderer.resetCamera(false);
       emit("locationChanged", { locId: "hq" });
@@ -200,6 +254,9 @@ HRD.Systems = (function () {
     if (!br) return false;
     state.activeLocationId = br.id;
     HRD.Pathfinding.rebuildGrid(getBranchRenderStage(br));
+    if (state.timeMinutes >= HRD.CONFIG.WORK_START_HOUR * 60 && state.dayPhase !== "closing") {
+      seatOnTimeStaff(getAllBranchActiveChars(br), br);
+    }
     HRD.Audio.playDoor();
     HRD.Renderer.resetCamera(false);
     addLog("Mengunjungi " + br.name + " (" + br.city + " — Nuansa " + getViewTheme().themeName + ").", "teal");
@@ -229,13 +286,23 @@ HRD.Systems = (function () {
   }
 
   function calcBranchDailyCashflow(br) {
+    const diff = getDifficultyObj();
+    const mkt = getMarketCycleObj();
+    const pol = (state && state.groupPolicy) || { workStyle: "balanced", payPolicy: "standard" };
     const staffRatio = Math.min(1.18, br.headcount / Math.max(1, br.targetHeadcount));
     const modeRev = br.mode === "growth" ? 1.18 : (br.mode === "efficiency" ? 0.94 : 1.0);
     const modeCost = br.mode === "growth" ? 1.16 : (br.mode === "efficiency" ? 0.84 : 1.0);
-    const perfFactor = 0.62 + (br.productivity / 100) * 0.58;
-    const issueFactor = br.activeIssue ? 0.82 : 1.0;
-    const rev = Math.round(br.baseDailyRev * staffRatio * perfFactor * modeRev * issueFactor);
-    const cost = Math.round(br.baseDailyCost * (0.65 + staffRatio * 0.35) * modeCost);
+    const polRev = pol.workStyle === "strict" ? 1.08 : (pol.workStyle === "flexible" ? 0.96 : 1.0);
+    const polCost = pol.payPolicy === "generous" ? 1.12 : (pol.payPolicy === "lean" ? 0.90 : 1.0);
+    const upProd = (br.upgrades || []).reduce(function (a, uid) {
+      const u = (HRD.CONFIG.BRANCH_UPGRADES || []).find(function (x) { return x.id === uid; });
+      return a + (u ? (u.prodBonus || 0) : 0);
+    }, 0);
+    const effProd = clamp((br.productivity || 72) + upProd, 20, 100);
+    const perfFactor = 0.60 + (effProd / 100) * 0.56;
+    const issueFactor = br.activeIssue ? 0.78 : 1.0;
+    const rev = Math.round(br.baseDailyRev * staffRatio * perfFactor * modeRev * issueFactor * diff.revMul * mkt.revMul * polRev);
+    const cost = Math.round(br.baseDailyCost * (0.65 + staffRatio * 0.35) * modeCost * diff.opsMul * mkt.costMul * polCost);
     return { revenue: rev, cost: cost, net: rev - cost };
   }
 
@@ -427,6 +494,7 @@ HRD.Systems = (function () {
     br.hrLeadChar = bTeam.hrLeadChar;
     br.staff = bTeam.staff;
     br.departingChars = [];
+    br.upgrades = [];
     state.branches.push(br);
     state.reputation = clamp(state.reputation + (tpl.entityType === "Perusahaan Anak" ? 4 : 3), 0, 100);
     addCareerXP(tpl.entityType === "Perusahaan Anak" ? 200 : 140, "Ekspansi " + tpl.name);
@@ -625,6 +693,14 @@ HRD.Systems = (function () {
       closingTimer: 0,
       closingWarnedDay: 0,
       endlessMissionCursor: 0,
+      difficulty: "challenging",
+      marketCycleId: "stable",
+      groupPolicy: { workStyle: "balanced", payPolicy: "standard" },
+      activeCrisis: null,
+      crisisCooldownHours: 3,
+      liquidityWarningDays: 0,
+      lastLateCheckDay: 0,
+      hqThemeId: null,
       tutorialStep: 0,
       tutorialDone: false,
       audioAmbientTimer: 0
@@ -916,6 +992,29 @@ HRD.Systems = (function () {
       emit("closingWarning", state);
     }
 
+    // Countdown Urgent Timed Executive Crisis!
+    if (state.activeCrisis && state.activeCrisis.timeLeftSec > 0) {
+      state.activeCrisis.timeLeftSec -= dt * Math.max(0.75, simSpeed * 0.8);
+      if (state.activeCrisis.timeLeftSec <= 0) {
+        triggerCrisisTimeout();
+      }
+    }
+
+    // By 08:00, snap any remaining/background on-time commuters cleanly into their desks!
+    if (state.dayPhase === "arriving" && state.timeMinutes >= HRD.CONFIG.WORK_START_HOUR * 60 + 2) {
+      seatOnTimeStaff([state.director, state.hrManager].concat(state.employees, state.candidates), null);
+      (state.branches || []).forEach(function (br) {
+        seatOnTimeStaff(getAllBranchActiveChars(br), br);
+      });
+      state.dayPhase = "working";
+    }
+
+    // Trigger realistic Latecomer Arrival between 08:18 - 09:10 (walks in late to face HRD!)
+    if (state.dayPhase === "working" && state.lastLateCheckDay !== state.day && state.timeMinutes >= 8 * 60 + 18 && state.timeMinutes <= 9 * 60 + 10) {
+      state.lastLateCheckDay = state.day;
+      maybeTriggerLatecomer();
+    }
+
     const hqAllChars = [state.director, state.hrManager].concat(state.employees, state.candidates);
     let anyArriving = false;
     const arriveWalkMul = state.dayPhase === "arriving" ? Math.max(1.9, simSpeed * 1.45) : simSpeed;
@@ -993,7 +1092,10 @@ HRD.Systems = (function () {
   }
 
   function processHourlyStep(hour) {
-    const fatigueRed = hasUpgrade("ergo_chairs") ? 0.78 : 1.0;
+    const mktHr = getMarketCycleObj();
+    const polHr = state.groupPolicy || { workStyle: "balanced", payPolicy: "standard" };
+    const polFat = polHr.workStyle === "strict" ? 1.15 : (polHr.workStyle === "flexible" ? 0.85 : 1.0);
+    const fatigueRed = (hasUpgrade("ergo_chairs") ? 0.78 : 1.0) * (mktHr.fatigueMul || 1.0) * polFat;
     const pantryBoost = hasUpgrade("espresso_pro") ? 1.35 : 1.0;
     const restBoost = hasUpgrade("acoustic_lounge") ? 1.4 : 1.0;
 
@@ -1049,10 +1151,20 @@ HRD.Systems = (function () {
       }
     }
 
+    // Trigger Urgent Timed Executive Crisis (v1.6.0 Challenge Engine!)
+    state.crisisCooldownHours = Math.max(0, (state.crisisCooldownHours || 0) - 1);
+    const diffObj = getDifficultyObj();
+    const crisisBoost = (mktHr.id === "talent_war" || mktHr.id === "audit_season" || mktHr.id === "recession") ? 0.12 : 0;
+    if (!state.activeCrisis && !state.activeDrama && state.crisisCooldownHours <= 0 && hour >= 10 && hour <= 15 && state.day >= 2) {
+      if (Math.random() < Math.min(0.65, (diffObj.crisisRate || 0.30) * 0.52 + crisisBoost)) {
+        triggerTimedCrisis();
+      }
+    }
+
     // Trigger Varied Workplace Drama
     state.dramaCooldownHours = Math.max(0, state.dramaCooldownHours - 1);
     const dramaChance = hasUpgrade("acoustic_lounge") ? 0.17 : 0.23;
-    if (!state.activeDrama && state.dramaCooldownHours <= 0 && hour >= 10 && hour <= 15 && state.employees.length >= 2) {
+    if (!state.activeDrama && !state.activeCrisis && state.dramaCooldownHours <= 0 && hour >= 10 && hour <= 15 && state.employees.length >= 2) {
       if (Math.random() < dramaChance) {
         triggerRandomDrama();
       }
@@ -1081,9 +1193,14 @@ HRD.Systems = (function () {
       dailyRev += (emp.productivity / 100) * role.revenueWeight * 1650000;
     });
     const repFactor = 0.75 + state.reputation / 200;
-    dailyRev = Math.round(dailyRev * stageObj.revenueMultiplier * repFactor);
+    const diffEod = getDifficultyObj();
+    const mktEod = getMarketCycleObj();
+    const polEod = state.groupPolicy || { workStyle: "balanced", payPolicy: "standard" };
+    const polRevMul = polEod.workStyle === "strict" ? 1.07 : (polEod.workStyle === "flexible" ? 0.95 : 1.0);
+    dailyRev = Math.round(dailyRev * stageObj.revenueMultiplier * repFactor * diffEod.revMul * mktEod.revMul * polRevMul);
 
-    const opsCost = stageObj.dailyOpsCost;
+    const polCostMul = polEod.payPolicy === "generous" ? 1.12 : (polEod.payPolicy === "lean" ? 0.90 : 1.0);
+    const opsCost = Math.round(stageObj.dailyOpsCost * diffEod.opsMul * mktEod.costMul * polCostMul);
     ensureCareerAndBranches();
     recordFinance("Pendapatan", "Pendapatan Proyek & Operasional Hari " + state.day, dailyRev, "cash");
     if (dailyRev > 0) fxText(state.director.x, state.director.y, "+" + formatIDR(dailyRev), "#5EC17E");
@@ -1105,7 +1222,7 @@ HRD.Systems = (function () {
         br.morale = clamp(br.morale - 2.2, 20, 100);
         br.productivity = clamp(br.productivity - 1.5, 25, 100);
         state.reputation = clamp(state.reputation - 0.5, 0, 100);
-      } else if (branchIssuesPool.length > 0 && Math.random() < 0.22) {
+      } else if (branchIssuesPool.length > 0 && Math.random() < (0.22 * ((br.upgrades && br.upgrades.indexOf("br_exec_meet") !== -1) ? 0.62 : 1.0))) {
         const iss = branchIssuesPool[Math.floor(Math.random() * branchIssuesPool.length)];
         br.activeIssue = { id: iss.id, title: iss.title, desc: iss.desc, fixCost: iss.fixCost };
         br.morale = clamp(br.morale + (iss.moraleHit || -4), 20, 100);
@@ -1189,9 +1306,43 @@ HRD.Systems = (function () {
       checkMissionProgress();
     }
 
-    // Advance to Next Morning (07:50 — Staff walk back in through the Receptionist Door!)
+    // Liquidity / Bankruptcy Risk Check (Real Stakes!)
+    if (state.cash < -25000000 || state.reputation < 15) {
+      state.liquidityWarningDays = (state.liquidityWarningDays || 0) + 1;
+      addLog("PERINGATAN DEWAN KOMISARIS (" + state.liquidityWarningDays + "/2): Kas kritis atau reputasi jatuh! Pulihkan segera atau terkena restrukturisasi paksa!", "danger");
+      if (state.liquidityWarningDays >= 2) {
+        state.liquidityWarningDays = 0;
+        if (state.branches.length > 0) {
+          const sold = state.branches.pop();
+          if (state.activeLocationId === sold.id) state.activeLocationId = "hq";
+          const bail = Math.round((sold.baseDailyRev || 3000000) * 6);
+          recordFinance("Restrukturisasi Paksa", "Likuidasi " + sold.name + " untuk menutup defisit grup", bail, "cash");
+          state.reputation = clamp(state.reputation - 8, 10, 100);
+          addLog("RESTRUKTURISASI PAKSA: " + sold.name + " dijual Dewan Komisaris (+" + formatIDR(bail) + ") akibat krisis kas!", "danger");
+        } else {
+          recordFinance("Dana Talangan Darurat", "Pinjaman darurat bank + penalti bunga", 45000000, "cash");
+          state.reputation = clamp(state.reputation - 10, 10, 100);
+          addLog("BAILOUT DARURAT: Kas disuntik Rp 45 Juta namun Reputasi jatuh -10!", "danger");
+        }
+        emit("liquidityCrisis", state);
+      }
+    } else {
+      state.liquidityWarningDays = 0;
+    }
+
+    // Advance to Next Morning (07:45 — On-time arrivals finish cleanly before 08:00!)
     state.day += 1;
-    state.timeMinutes = HRD.CONFIG.WORK_START_HOUR * 60 - 10;
+    state.timeMinutes = HRD.CONFIG.WORK_START_HOUR * 60 - 15;
+    // Rotate Economic Market Cycle every 4 workdays
+    if (state.day % 4 === 1) {
+      const mList = HRD.CONFIG.MARKET_CYCLES || [];
+      const candidatesMkt = mList.filter(function (x) { return x.id !== state.marketCycleId; });
+      if (candidatesMkt.length > 0) {
+        const nextMkt = candidatesMkt[Math.floor(Math.random() * candidatesMkt.length)];
+        state.marketCycleId = nextMkt.id;
+        addLog("SIKLUS PASAR: " + nextMkt.icon + " " + nextMkt.name + " — " + nextMkt.desc, nextMkt.id === "recession" ? "danger" : "teal");
+      }
+    }
     state.dayPhase = "arriving";
     state.closingTimer = 0;
 
@@ -1206,6 +1357,7 @@ HRD.Systems = (function () {
 
     state.employees.forEach(function (emp) {
       emp.coachedToday = false;
+      emp.lateToday = false;
       if (emp.pendingLeave) {
         emp.onLeave = true;
         emp.pendingLeave = false;
@@ -1236,6 +1388,7 @@ HRD.Systems = (function () {
     (state.branches || []).forEach(function (br) {
       let bIdx = 0;
       getAllBranchActiveChars(br).forEach(function (ch) {
+        ch.lateToday = false;
         queueMorningArrival(ch, 0.3 + bIdx * 0.5, morningQuotes[bIdx % morningQuotes.length], getHomeSpotForChar(ch));
         bIdx += 1;
       });
@@ -2076,13 +2229,558 @@ HRD.Systems = (function () {
     return record;
   }
 
+
+  // ================= LATECOMER & DISCIPLINARY HEARING ENGINE (v1.6.0) =================
+  function evaluateTrackRecord(emp) {
+    if (!emp) return { isBad: false, rating: "Baik", badge: "pill-sage", reasons: [] };
+    const late = emp.lateCount || 0;
+    const sp = emp.warnings || 0;
+    const reasons = [];
+    if (late >= 2) reasons.push("Sudah terlambat " + late + " kali");
+    else if (late === 1) reasons.push("Terlambat pertama kali");
+    if (sp >= 1) reasons.push("Memiliki " + sp + " Surat Peringatan (SP)");
+    if (emp.coachedAfterLate) reasons.push("Pernah di-coaching disiplin namun masih mengulang");
+    if (emp.honest === false) reasons.push("Terindikasi ketidakjujuran data CV");
+    if ((emp.productivity || 70) < 62) reasons.push("Produktivitas rendah (" + (emp.productivity || 0) + "%)");
+
+    const isBad = (late >= 3) || (late >= 2 && (sp >= 1 || emp.coachedAfterLate || emp.honest === false || (emp.productivity || 70) < 65));
+    return {
+      isBad: isBad,
+      rating: isBad ? "TRACK RECORD BURUK (Layak Dipecat!)" : (late >= 2 ? "Perlu Pembinaan Tegas" : "Peringatan Awal"),
+      badge: isBad ? "pill-danger" : "pill-warn",
+      reasons: reasons
+    };
+  }
+
+  function findEmployeeAnyLocation(empId) {
+    if (!state) return null;
+    const hqEmp = (state.employees || []).find(function (e) { return e.id === empId; });
+    if (hqEmp) return { emp: hqEmp, branch: null };
+    for (let i = 0; i < (state.branches || []).length; i++) {
+      const br = state.branches[i];
+      const bs = (br.staff || []).find(function (s) { return s.id === empId; });
+      if (bs) return { emp: bs, branch: br };
+    }
+    return null;
+  }
+
+  function maybeTriggerLatecomer() {
+    if (!state) return;
+    const diff = getDifficultyObj();
+    const activeBr = getActiveBranch();
+    const pool = activeBr
+      ? (activeBr.staff || []).filter(function (s) { return !s.onLeave && !s.needsLateHearing && !s.lateToday; })
+      : (state.employees || []).filter(function (e) { return !e.onLeave && !e.pendingLeave && !e.needsLateHearing && !e.lateToday; });
+    if (pool.length === 0) return;
+
+    const hrisFactor = (activeBr && activeBr.upgrades && activeBr.upgrades.indexOf("br_hris") !== -1) ? 0.55 : 1.0;
+    const pol = state.groupPolicy || { workStyle: "balanced" };
+    const polFactor = pol.workStyle === "strict" ? 0.72 : (pol.workStyle === "flexible" ? 1.18 : 1.0);
+    if (Math.random() > Math.min(0.82, (diff.lateRate || 0.42) * hrisFactor * polFactor)) return;
+
+    const weighted = [];
+    pool.forEach(function (e) {
+      let w = 1;
+      if ((e.lateCount || 0) >= 1) w += 3;
+      if (e.honest === false) w += 3;
+      if ((e.loyalty || 75) < 60) w += 2;
+      if (e.workload === "overtime") w += 2;
+      for (let k = 0; k < w; k++) weighted.push(e);
+    });
+    const chosen = weighted[Math.floor(Math.random() * weighted.length)];
+    if (!chosen) return;
+
+    const excuses = HRD.DATA.LATE_EXCUSES || ["Maaf terlambat, jalanan macet!"];
+    const excuse = excuses[Math.floor(Math.random() * excuses.length)];
+    chosen.lateCount = (chosen.lateCount || 0) + 1;
+    chosen.lateToday = true;
+    chosen.needsLateHearing = true;
+    chosen.lateReason = excuse;
+    if (!Array.isArray(chosen.attendanceHistory)) chosen.attendanceHistory = [];
+    chosen.attendanceHistory.unshift("Hari " + state.day + " (" + formatTime(state.timeMinutes) + "): Terlambat #" + chosen.lateCount + " — " + excuse);
+
+    chosen.x = HRD.CONFIG.SPOTS.entrance.x;
+    chosen.y = HRD.CONFIG.SPOTS.entrance.y;
+    chosen.commuteState = "in_office";
+    chosen.activity = "idle";
+    chosen.dramaPose = "sad";
+    chosen.dramaTimer = 60;
+    HRD.Character.moveTo(chosen, 20, 3, "SE");
+    HRD.Character.say(chosen, "Maaf telat! " + excuse.slice(0, 26), 4.5);
+    playDoorThrottled();
+    HRD.Audio.playDrama();
+    addLog("⏰ TERLAMBAT (#" + chosen.lateCount + "): " + chosen.name + " baru masuk lewat Pintu Resepsionis & berjalan menghadap HRD!", "danger");
+    emit("latecomerArrived", { emp: chosen, branch: activeBr });
+    emit("stateChanged", state);
+  }
+
+  function resolveLateHearing(empId, action) {
+    const found = findEmployeeAnyLocation(empId);
+    if (!found) return { ok: false, msg: "Karyawan tidak ditemukan." };
+    const emp = found.emp;
+    const br = found.branch;
+    const track = evaluateTrackRecord(emp);
+    const hrChar = br ? br.hrLeadChar : state.hrManager;
+
+    emp.needsLateHearing = false;
+    emp.dramaPose = null;
+    emp.dramaTimer = 0;
+
+    if (action === "warn") {
+      emp.warnings = (emp.warnings || 0) + 1;
+      emp.mood = clamp((emp.mood || 75) - 9, 5, 100);
+      emp.loyalty = clamp((emp.loyalty || 75) - 4, 5, 100);
+      emp.attendanceHistory.unshift("Hari " + state.day + ": Diberi Peringatan Resmi (SP" + emp.warnings + ") oleh HRD.");
+      emp.history.unshift("Hari " + state.day + ": Peringatan terlambat (SP" + emp.warnings + ")");
+      if (hrChar) HRD.Character.say(hrChar, "Ini peringatan SP" + emp.warnings + ", jangan telat lagi!", 3.6);
+      HRD.Character.say(emp, "Baik Pak/Bu, saya janji tidak mengulangi.", 3.4);
+      const spot = getHomeSpotForChar(emp);
+      emp.activity = "working";
+      HRD.Character.moveTo(emp, spot.x, spot.y, spot.facing);
+      addCareerXP(22, "Peringatan Disiplin");
+      HRD.Audio.playNotify();
+      addLog("Sidang Telat: " + emp.name + " menerima SP" + emp.warnings + " lalu kembali ke meja kerjanya.", "warn");
+    } else if (action === "coach") {
+      emp.coachedAfterLate = true;
+      emp.skill = clamp((emp.skill || 68) + 2, 1, 99);
+      emp.mood = clamp((emp.mood || 75) + 6, 5, 100);
+      emp.loyalty = clamp((emp.loyalty || 75) + 6, 5, 100);
+      emp.attendanceHistory.unshift("Hari " + state.day + ": Coaching disiplin & evaluasi track record oleh HRD.");
+      emp.history.unshift("Hari " + state.day + ": Coaching kedisiplinan HRD");
+      if (hrChar) HRD.Character.say(hrChar, "Saya bantu coaching, tapi track record kamu saya pantau!", 3.8);
+      HRD.Character.say(emp, "Terima kasih arahannya, saya akan lebih disiplin.", 3.4);
+      const spot = getHomeSpotForChar(emp);
+      emp.activity = "working";
+      HRD.Character.moveTo(emp, spot.x, spot.y, spot.facing);
+      addCareerXP(28, "Coaching Disiplin");
+      HRD.Audio.playNotify();
+      addLog("Sidang Telat: " + emp.name + " menjalani coaching disiplin (Track Record dipantau).", "teal");
+    } else if (action === "fire") {
+      if (hrChar) HRD.Character.say(hrChar, "Track record kamu buruk! KAMU SAYA PECAT!!!", 4.6);
+      fxText(emp.x, emp.y, "KAMU SAYA PECAT!!!", "#E26262");
+
+      const ghost = Object.assign({}, emp, {
+        id: emp.id + "_fired_" + Date.now().toString(36),
+        onLeave: false, pendingLeave: false, needsLateHearing: false, leaving: true,
+        commuteState: "leaving", departTimer: 0, dramaPose: "sad", dramaTimer: 16
+      });
+      HRD.Character.say(ghost, "Baik Pak/Bu, saya terima keputusan ini... pamit.", 4.2);
+      HRD.Character.moveTo(ghost, HRD.CONFIG.SPOTS.entrance.x, HRD.CONFIG.SPOTS.entrance.y, "SW");
+
+      if (br) {
+        br.staff = (br.staff || []).filter(function (s) { return s.id !== emp.id; });
+        br.headcount = Math.max(0, br.staff.length);
+        if (!Array.isArray(br.departingChars)) br.departingChars = [];
+        br.departingChars.push(ghost);
+        br.morale = clamp(br.morale + (track.isBad ? 4 : -5), 20, 100);
+      } else {
+        state.employees = state.employees.filter(function (e) { return e.id !== emp.id; });
+        if (!Array.isArray(state.departingChars)) state.departingChars = [];
+        state.departingChars.push(ghost);
+      }
+
+      if (track.isBad) {
+        state.reputation = clamp(state.reputation + 2, 0, 100);
+        state.employees.forEach(function (e) { e.mood = clamp(e.mood + 3, 5, 100); });
+        addCareerXP(40, "Tegas Memecat Pelanggar");
+        addLog("🔥 DIPECAT: '" + emp.name + ", kamu saya pecat!' — Keputusan tegas berbasis track record buruk (Reputasi +2, tim makin disiplin).", "teal");
+      } else {
+        state.reputation = clamp(state.reputation - 3, 0, 100);
+        state.employees.forEach(function (e) { e.mood = clamp(e.mood - 4, 5, 100); });
+        addLog("🔥 DIPECAT: " + emp.name + " langsung dipecat meski belum berulang/coaching (Reputasi -3).", "danger");
+      }
+      HRD.Audio.playDrama();
+    } else {
+      return { ok: false, msg: "Aksi sidang tidak valid." };
+    }
+
+    recalcCompanyMetrics();
+    getGroupSummary();
+    emit("stateChanged", state);
+    return { ok: true, track: track };
+  }
+
+  // ================= HIGH-STAKES TIMED CRISIS ENGINE (v1.6.0) =================
+  function triggerTimedCrisis() {
+    const crises = HRD.DATA.CRISES || [];
+    if (crises.length === 0) return;
+    const mkt = getMarketCycleObj();
+    const activeEmps = state.employees.filter(function (e) { return !e.onLeave && !e.pendingLeave; });
+
+    const candidates = crises.filter(function (cr) {
+      if (cr.needsEmp && activeEmps.length < 2) return false;
+      if (cr.id === "crisis_branch_scandal" && (state.branches || []).length === 0) return false;
+      return true;
+    });
+    if (candidates.length === 0) return;
+
+    let tpl = candidates[Math.floor(Math.random() * candidates.length)];
+    if (mkt.id === "talent_war" && activeEmps.length >= 2 && Math.random() < 0.6) {
+      tpl = crises.find(function (x) { return x.id === "crisis_poach"; }) || tpl;
+    } else if (mkt.id === "audit_season" && Math.random() < 0.6) {
+      tpl = crises.find(function (x) { return x.id === "crisis_audit"; }) || tpl;
+    }
+
+    const starEmp = activeEmps.slice().sort(function (a, b) { return b.skill - a.skill; })[0] || activeEmps[0];
+    const repName = function (txt) { return String(txt || "").replace(/\{emp1\}/g, starEmp ? starEmp.name : "Karyawan"); };
+
+    state.activeCrisis = {
+      id: tpl.id,
+      title: tpl.title,
+      category: tpl.category,
+      desc: repName(tpl.desc),
+      emp1Id: (tpl.needsEmp && starEmp) ? starEmp.id : null,
+      timeLeftSec: tpl.timerSec || 45,
+      maxTimeSec: tpl.timerSec || 45,
+      timeoutPenalty: Object.assign({}, tpl.timeoutPenalty, { msg: repName(tpl.timeoutPenalty.msg) }),
+      choices: tpl.choices.map(function (ch) {
+        return { label: repName(ch.label), hint: repName(ch.hint), effects: ch.effects, result: repName(ch.result) };
+      })
+    };
+    state.crisisCooldownHours = 7;
+    HRD.Audio.playDrama();
+    addLog("🚨 KRISIS DARURAT (" + state.activeCrisis.timeLeftSec + " dtk): " + state.activeCrisis.title, "danger");
+    emit("crisisTriggered", state.activeCrisis);
+    emit("stateChanged", state);
+  }
+
+  function triggerCrisisTimeout() {
+    if (!state || !state.activeCrisis) return;
+    const cr = state.activeCrisis;
+    const pen = cr.timeoutPenalty || {};
+    state.activeCrisis = null;
+
+    if (pen.cash) recordFinance("Penalti Krisis", cr.title, pen.cash, "cash");
+    if (pen.rep) state.reputation = clamp(state.reputation + pen.rep, 0, 100);
+    if (pen.allMood) state.employees.forEach(function (e) { e.mood = clamp(e.mood + pen.allMood, 5, 100); });
+    if (pen.allEnergy) state.employees.forEach(function (e) { e.energy = clamp(e.energy + pen.allEnergy, 5, 100); });
+    if (pen.allBranchHealth) {
+      (state.branches || []).forEach(function (b) {
+        b.morale = clamp(b.morale + pen.allBranchHealth, 20, 100);
+        b.productivity = clamp(b.productivity + Math.round(pen.allBranchHealth * 0.7), 20, 100);
+      });
+    }
+    if (pen.resignEmp && cr.emp1Id) dismissEmployee(cr.emp1Id, "resign");
+
+    HRD.Audio.playDrama();
+    addLog("⏱️ KRISIS GAGAL DITANGANI: " + (pen.msg || cr.title), "danger");
+    recalcCompanyMetrics();
+    getGroupSummary();
+    emit("crisisTimeout", { title: cr.title, msg: pen.msg });
+    emit("stateChanged", state);
+  }
+
+  function resolveCrisis(choiceIdx) {
+    if (!state || !state.activeCrisis) return { ok: false, msg: "Tidak ada krisis aktif." };
+    const cr = state.activeCrisis;
+    const ch = cr.choices[choiceIdx];
+    if (!ch) return { ok: false, msg: "Pilihan tidak valid." };
+
+    const ef = ch.effects || {};
+    if (ef.hrBudget && ef.hrBudget < 0 && state.hrBudget < Math.abs(ef.hrBudget)) {
+      return { ok: false, msg: "Anggaran HR tidak cukup (" + formatIDR(Math.abs(ef.hrBudget)) + ")." };
+    }
+    if (ef.cash && ef.cash < 0 && state.cash < Math.abs(ef.cash)) {
+      return { ok: false, msg: "Kas perusahaan tidak cukup (" + formatIDR(Math.abs(ef.cash)) + ")." };
+    }
+
+    let resultMsg = ch.result;
+    if (ef.auditCheck) {
+      const dishonestCount = state.employees.filter(function (e) { return e.honest === false; }).length;
+      const otCount = state.employees.filter(function (e) { return e.workload === "overtime"; }).length;
+      const fine = dishonestCount * 6000000 + Math.max(0, otCount - 2) * 3500000;
+      if (fine > 0) {
+        recordFinance("Denda Audit", "Temuan Audit (" + dishonestCount + " CV palsu, " + otCount + " lembur)", -fine, "cash");
+        state.reputation = clamp(state.reputation - 3, 0, 100);
+        resultMsg = "Audit menemukan pelanggaran! Denda " + formatIDR(fine) + " dijatuhkan (Reputasi -3).";
+      } else {
+        state.reputation = clamp(state.reputation + 5, 0, 100);
+        recordFinance("Insentif Kepatuhan", "Apresiasi Audit Bersih Tanpa Pelanggaran", 5000000, "hr");
+        resultMsg = "Audit 100% BERSIH! Tim Anda jujur & patuh — Reputasi +5 & Bonus HR +Rp 5 Juta!";
+      }
+    }
+
+    if (ef.hrBudget) recordFinance("Penanganan Krisis", cr.title, ef.hrBudget, "hr");
+    if (ef.cash) recordFinance("Penanganan Krisis", cr.title, ef.cash, "cash");
+    if (ef.rep) state.reputation = clamp(state.reputation + ef.rep, 0, 100);
+    if (ef.allMood) state.employees.forEach(function (e) { e.mood = clamp(e.mood + ef.allMood, 5, 100); });
+    if (ef.allEnergy) state.employees.forEach(function (e) { e.energy = clamp(e.energy + ef.allEnergy, 5, 100); });
+    if (ef.allLoyalty) state.employees.forEach(function (e) { e.loyalty = clamp(e.loyalty + ef.allLoyalty, 5, 100); });
+    if (ef.resetOvertime) state.employees.forEach(function (e) { if (e.workload === "overtime") e.workload = "normal"; });
+    if (ef.allBranchHealth) {
+      (state.branches || []).forEach(function (b) {
+        b.morale = clamp(b.morale + ef.allBranchHealth, 20, 100);
+        b.productivity = clamp(b.productivity + Math.round(ef.allBranchHealth * 0.6), 20, 100);
+      });
+    }
+
+    const emp1 = cr.emp1Id ? state.employees.find(function (e) { return e.id === cr.emp1Id; }) : null;
+    if (emp1) {
+      if (ef.loyalty1) emp1.loyalty = clamp(emp1.loyalty + ef.loyalty1, 5, 100);
+      if (ef.mood1) emp1.mood = clamp(emp1.mood + ef.mood1, 5, 100);
+      if (ef.promote1 && emp1.level < 4) {
+        emp1.level += 1;
+        emp1.salary = Math.round((emp1.salary * 1.15) / 100000) * 100000;
+        state.stats.promotions += 1;
+      }
+      if (ef.resignEmp) dismissEmployee(emp1.id, "resign");
+    }
+
+    state.activeCrisis = null;
+    state.stats.dramasResolved += 1;
+    addCareerXP(ef.xp || 50, "Krisis Teratasi");
+    HRD.Audio.playHire();
+    addLog("✓ KRISIS TERATASI: " + resultMsg, "teal");
+    recalcCompanyMetrics();
+    getGroupSummary();
+    emit("stateChanged", state);
+    return { ok: true, resultText: resultMsg };
+  }
+
+  function setDifficulty(diffId) {
+    if (!state || !HRD.CONFIG.DIFFICULTIES[diffId]) return false;
+    state.difficulty = diffId;
+    addLog("Tingkat kesulitan diubah ke: " + HRD.CONFIG.DIFFICULTIES[diffId].label + ".", "teal");
+    emit("stateChanged", state);
+    return true;
+  }
+
+  function getMarketRanking() {
+    if (!state) return [];
+    const grp = getGroupSummary();
+    const playerScore = Math.round(
+      Math.max(0, state.cash / 1500000) +
+      state.stage * 110 +
+      grp.branchCount * 165 +
+      (grp.avgBranchHealth || 0) * 1.8 +
+      state.reputation * 3.2 +
+      (state.avgProductivity || 0) * 2.2
+    );
+    const list = (HRD.CONFIG.COMPETITORS || []).map(function (c) {
+      return { id: c.id, name: c.name, score: Math.round(c.baseScore + (state.day - 1) * c.dailyGrowth), isPlayer: false };
+    });
+    list.push({ id: "player", name: state.companyName + " (Grup Anda)", score: playerScore, isPlayer: true });
+    list.sort(function (a, b) { return b.score - a.score; });
+    return list;
+  }
+
+  // ================= DIRECTOR EXECUTIVE COMMAND (v1.6.0 — Lv.5 Power!) =================
+  function directorRecruitToBranch(branchId, roleId, presetId) {
+    if (!state) return { ok: false, msg: "Permainan belum aktif." };
+    if (getCareerLevel() < 5) return { ok: false, msg: "Rekrutmen kustom cabang khusus untuk Direktur Utama Grup (Lv.5)!" };
+    const br = state.branches.find(function (b) { return b.id === branchId; });
+    if (!br) return { ok: false, msg: "Cabang tidak ditemukan." };
+    if (br.headcount >= br.targetHeadcount) return { ok: false, msg: "Formasi meja " + br.name + " sudah penuh!" };
+    const cost = 3500000;
+    if (state.hrBudget < cost) return { ok: false, msg: "Anggaran HR tidak cukup (" + formatIDR(cost) + ")." };
+
+    recordFinance("Rekrutmen Direktur", "Penempatan Khusus ke " + br.name, -cost, "hr");
+    const wsPool = HRD.CONFIG.WORKSTATIONS.filter(function (w) { return w.minStage <= getBranchRenderStage(br); });
+    const usedWs = new Set((br.staff || []).map(function (s) { return s.workstationId; }));
+    const freeWs = wsPool.find(function (w) { return !usedWs.has(w.id); }) || wsPool[(br.staff || []).length % wsPool.length];
+    const newStf = HRD.Character.createSingleBranchStaff(br, (br.staff || []).length + 1, freeWs.id, roleId, presetId || null);
+    newStf.skill = clamp(newStf.skill + 8, 70, 96);
+    newStf.x = HRD.CONFIG.SPOTS.entrance.x;
+    newStf.y = HRD.CONFIG.SPOTS.entrance.y;
+    newStf.commuteState = "in_office";
+    HRD.Character.moveTo(newStf, freeWs.seatX, freeWs.seatY, freeWs.facing);
+    HRD.Character.say(newStf, "Siap bertugas atas arahan Direktur!", 3.8);
+    br.staff.push(newStf);
+    br.headcount = br.staff.length;
+    br.productivity = clamp(br.productivity + 6, 25, 100);
+    playDoorThrottled();
+    HRD.Audio.playHire();
+    addLog("👑 DIREKTUR: Menempatkan " + newStf.name + " (" + newStf.roleTitle + ") di " + br.name + "!", "teal");
+    getGroupSummary();
+    emit("stateChanged", state);
+    return { ok: true, staff: newStf };
+  }
+
+  function directorTransferStaff(empId, fromLocId, toLocId) {
+    if (!state) return { ok: false, msg: "Permainan belum aktif." };
+    if (getCareerLevel() < 5) return { ok: false, msg: "Mutasi karyawan lintas cabang khusus untuk Direktur Utama Grup (Lv.5)!" };
+    if (fromLocId === toLocId) return { ok: false, msg: "Lokasi asal dan tujuan sama." };
+
+    let emp = null;
+    const fromBr = fromLocId === "hq" ? null : state.branches.find(function (b) { return b.id === fromLocId; });
+    const toBr = toLocId === "hq" ? null : state.branches.find(function (b) { return b.id === toLocId; });
+    if (fromLocId !== "hq" && !fromBr) return { ok: false, msg: "Cabang asal tidak ditemukan." };
+    if (toLocId !== "hq" && !toBr) return { ok: false, msg: "Cabang tujuan tidak ditemukan." };
+
+    if (fromBr) {
+      const idx = (fromBr.staff || []).findIndex(function (s) { return s.id === empId; });
+      if (idx === -1) return { ok: false, msg: "Karyawan tidak ditemukan di " + fromBr.name + "." };
+      emp = fromBr.staff[idx];
+    } else {
+      const idx = state.employees.findIndex(function (e) { return e.id === empId; });
+      if (idx === -1) return { ok: false, msg: "Karyawan tidak ditemukan di HQ." };
+      if (state.employees.length <= 2) return { ok: false, msg: "Minimal 2 karyawan harus tetap berada di HQ." };
+      emp = state.employees[idx];
+    }
+
+    let destWs = null;
+    if (toBr) {
+      if (toBr.headcount >= toBr.targetHeadcount) return { ok: false, msg: toBr.name + " sudah penuh!" };
+      const wsPool = HRD.CONFIG.WORKSTATIONS.filter(function (w) { return w.minStage <= getBranchRenderStage(toBr); });
+      const used = new Set((toBr.staff || []).map(function (s) { return s.workstationId; }));
+      destWs = wsPool.find(function (w) { return !used.has(w.id); }) || wsPool[0];
+    } else {
+      const freeHq = getFreeWorkstations();
+      if (freeHq.length === 0) return { ok: false, msg: "Tidak ada workstation kosong di HQ!" };
+      destWs = freeHq[0];
+    }
+
+    if (fromBr) {
+      fromBr.staff = fromBr.staff.filter(function (s) { return s.id !== empId; });
+      fromBr.headcount = fromBr.staff.length;
+    } else {
+      state.employees = state.employees.filter(function (e) { return e.id !== empId; });
+    }
+
+    emp.kind = toBr ? "branch_staff" : "employee";
+    emp.branchId = toBr ? toBr.id : null;
+    emp.workstationId = destWs.id;
+    emp.x = HRD.CONFIG.SPOTS.entrance.x;
+    emp.y = HRD.CONFIG.SPOTS.entrance.y;
+    emp.commuteState = "in_office";
+    emp.activity = "working";
+    HRD.Character.moveTo(emp, destWs.seatX, destWs.seatY, destWs.facing);
+    HRD.Character.say(emp, "Siap mutasi ke " + (toBr ? toBr.city : "Kantor Pusat") + "!", 3.6);
+    emp.history.unshift("Hari " + state.day + ": Dimutasi Direktur ke " + (toBr ? toBr.name : "HQ"));
+
+    if (toBr) {
+      toBr.staff.push(emp);
+      toBr.headcount = toBr.staff.length;
+      toBr.productivity = clamp(toBr.productivity + 5, 25, 100);
+    } else {
+      state.employees.push(emp);
+    }
+
+    HRD.Audio.playNotify();
+    addLog("👑 MUTASI GRUP: " + emp.name + " dipindahkan dari " + (fromBr ? fromBr.city : "HQ") + " → " + (toBr ? toBr.city : "HQ") + ".", "teal");
+    recalcCompanyMetrics();
+    getGroupSummary();
+    emit("stateChanged", state);
+    return { ok: true };
+  }
+
+  function directorSetOfficeTheme(locId, themeId) {
+    if (!state) return { ok: false, msg: "Permainan belum aktif." };
+    if (getCareerLevel() < 5) return { ok: false, msg: "Renovasi desain interior khusus untuk Direktur Utama Grup (Lv.5)!" };
+    const thm = (HRD.CONFIG.BRANCH_THEMES || {})[themeId];
+    if (!thm) return { ok: false, msg: "Tema desain tidak ditemukan." };
+    const cost = 12000000;
+    if (state.cash < cost) return { ok: false, msg: "Kas perusahaan belum cukup (" + formatIDR(cost) + ")." };
+
+    if (locId === "hq") {
+      state.hqThemeId = themeId;
+    } else {
+      const br = state.branches.find(function (b) { return b.id === locId; });
+      if (!br) return { ok: false, msg: "Cabang tidak ditemukan." };
+      br.themeId = themeId;
+      br.morale = clamp(br.morale + 6, 20, 100);
+    }
+    recordFinance("Desain Interior", "Renovasi Tema '" + thm.themeName + "' di " + (locId === "hq" ? "HQ" : locId), -cost, "cash");
+    state.reputation = clamp(state.reputation + 2, 0, 100);
+    HRD.Audio.playHire();
+    addLog("🎨 RENOVASI DIREKTUR: Desain kantor diperbarui menjadi tema '" + thm.themeName + "'!", "teal");
+    emit("stateChanged", state);
+    return { ok: true, theme: thm };
+  }
+
+  function directorBuyBranchUpgrade(branchId, upgradeId) {
+    if (!state) return { ok: false, msg: "Permainan belum aktif." };
+    if (getCareerLevel() < 5) return { ok: false, msg: "Upgrade fasilitas cabang khusus untuk Direktur Utama Grup (Lv.5)!" };
+    const br = state.branches.find(function (b) { return b.id === branchId; });
+    const up = (HRD.CONFIG.BRANCH_UPGRADES || []).find(function (u) { return u.id === upgradeId; });
+    if (!br || !up) return { ok: false, msg: "Cabang atau fasilitas tidak ditemukan." };
+    if (!Array.isArray(br.upgrades)) br.upgrades = [];
+    if (br.upgrades.indexOf(upgradeId) !== -1) return { ok: false, msg: up.name + " sudah terpasang di " + br.name + "." };
+    if (state.cash < up.cost) return { ok: false, msg: "Kas perusahaan tidak cukup (" + formatIDR(up.cost) + ")." };
+
+    recordFinance("Upgrade Cabang", up.name + " — " + br.name, -up.cost, "cash");
+    br.upgrades.push(upgradeId);
+    br.morale = clamp(br.morale + (up.moraleBonus || 0), 20, 100);
+    br.productivity = clamp(br.productivity + (up.prodBonus || 0), 25, 100);
+    HRD.Audio.playHire();
+    addLog("🏢 UPGRADE CABANG: " + up.name + " dipasang di " + br.name + "!", "teal");
+    getGroupSummary();
+    emit("stateChanged", state);
+    return { ok: true };
+  }
+
+  function directorManageBranchStaff(branchId, empId, action, payload) {
+    if (!state) return { ok: false, msg: "Permainan belum aktif." };
+    if (getCareerLevel() < 5) return { ok: false, msg: "Pengaturan detail staf cabang terbuka penuh di jabatan Direktur Utama Grup (Lv.5)!" };
+    const br = state.branches.find(function (b) { return b.id === branchId; });
+    if (!br) return { ok: false, msg: "Cabang tidak ditemukan." };
+    const emp = (br.staff || []).find(function (s) { return s.id === empId; });
+    if (!emp) return { ok: false, msg: "Staf cabang tidak ditemukan." };
+
+    if (action === "role") {
+      const roleObj = HRD.CONFIG.ROLES.find(function (r) { return r.id === payload; });
+      if (!roleObj) return { ok: false, msg: "Posisi tidak valid." };
+      emp.roleId = roleObj.id;
+      emp.roleTitle = roleObj.title;
+      emp.dept = roleObj.dept;
+      emp.history.unshift("Hari " + state.day + ": Direktur mengubah posisi menjadi " + roleObj.title);
+      addLog("👑 Posisi " + emp.name + " di " + br.city + " diubah menjadi " + roleObj.title + ".", "teal");
+    } else if (action === "desk") {
+      const ws = HRD.CONFIG.WORKSTATIONS.find(function (w) { return w.id === payload; });
+      if (!ws) return { ok: false, msg: "Meja tidak ditemukan." };
+      emp.workstationId = ws.id;
+      emp.activity = "working";
+      HRD.Character.moveTo(emp, ws.seatX, ws.seatY, ws.facing);
+      addLog("👑 " + emp.name + " dipindahkan ke " + ws.label + " (" + br.city + ").", "info");
+    } else if (action === "workload") {
+      emp.workload = payload || "normal";
+      addLog("Jadwal " + emp.name + " (" + br.city + ") diubah menjadi " + emp.workload.toUpperCase() + ".", "info");
+    } else if (action === "promote") {
+      if (emp.level >= 4) return { ok: false, msg: "Sudah level maksimal." };
+      emp.level += 1;
+      emp.skill = clamp(emp.skill + 5, 1, 99);
+      emp.mood = clamp(emp.mood + 16, 0, 100);
+      emp.celebrateTimer = 3.5;
+      br.productivity = clamp(br.productivity + 4, 25, 100);
+      HRD.Audio.playHire();
+      addLog("👑 " + emp.name + " (" + br.city + ") dipromosikan ke Lv." + emp.level + "!", "teal");
+    } else if (action === "fire") {
+      return resolveLateHearing(empId, "fire");
+    }
+    getGroupSummary();
+    emit("stateChanged", state);
+    return { ok: true };
+  }
+
+  function directorSetGroupPolicy(policyKey, value) {
+    if (!state) return { ok: false, msg: "Permainan belum aktif." };
+    if (getCareerLevel() < 5) return { ok: false, msg: "Kebijakan Grup Nasional khusus untuk Direktur Utama Grup (Lv.5)!" };
+    if (!state.groupPolicy) state.groupPolicy = { workStyle: "balanced", payPolicy: "standard" };
+    state.groupPolicy[policyKey] = value;
+    addLog("👑 KEBIJAKAN GRUP: " + policyKey + " diubah ke " + String(value).toUpperCase() + " untuk seluruh kantor.", "teal");
+    getGroupSummary();
+    emit("stateChanged", state);
+    return { ok: true };
+  }
+
   // ================= OFFICE UPGRADES & 5-STAGE EXPANSION =================
   function updateCharacterAppearance(charId, newAppearance, newName) {
     if (!state) return { ok: false, msg: "Permainan belum dimulai." };
     let target = null;
     if (state.hrManager && state.hrManager.id === charId) target = state.hrManager;
     else if (state.director && state.director.id === charId) target = state.director;
-    else target = state.employees.find(function (e) { return e.id === charId; }) || null;
+    else {
+      const foundAny = findEmployeeAnyLocation(charId);
+      if (foundAny) target = foundAny.emp;
+      else {
+        for (let i = 0; i < (state.branches || []).length; i++) {
+          if (state.branches[i].hrLeadChar && state.branches[i].hrLeadChar.id === charId) {
+            target = state.branches[i].hrLeadChar;
+            break;
+          }
+        }
+      }
+    }
     if (!target) return { ok: false, msg: "Karakter tidak ditemukan." };
 
     target.appearance = HRD.Character.ensureAppearanceDefaults(Object.assign({}, target.appearance, newAppearance, {
@@ -2206,6 +2904,19 @@ HRD.Systems = (function () {
     getViewTheme: getViewTheme,
     setActiveLocation: setActiveLocation,
     skipClosingPhase: skipClosingPhase,
+    getDifficultyObj: getDifficultyObj,
+    setDifficulty: setDifficulty,
+    getMarketCycleObj: getMarketCycleObj,
+    getMarketRanking: getMarketRanking,
+    evaluateTrackRecord: evaluateTrackRecord,
+    resolveLateHearing: resolveLateHearing,
+    resolveCrisis: resolveCrisis,
+    directorRecruitToBranch: directorRecruitToBranch,
+    directorTransferStaff: directorTransferStaff,
+    directorSetOfficeTheme: directorSetOfficeTheme,
+    directorBuyBranchUpgrade: directorBuyBranchUpgrade,
+    directorManageBranchStaff: directorManageBranchStaff,
+    directorSetGroupPolicy: directorSetGroupPolicy,
     addLog: addLog
   };
 })();

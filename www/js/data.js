@@ -1040,6 +1040,90 @@ HRD.DATA = {
     { id: "br_onboarding", title: "Adaptasi Rekrutan Baru Lambat", desc: "Pelatihan induksi dibutuhkan agar staf baru segera produktif.", fixCost: 2400000, moraleHit: -4, healthHit: -6 }
   ],
 
+
+  // Realistic Latecomer Excuses (v1.6.0)
+  LATE_EXCUSES: [
+    "Maaf banget Pak/Bu, macet total di perempatan tadi!",
+    "Aduh maaf telat, ban motor bocor di tengah jalan...",
+    "Maaf, alarm HP mati padahal sudah saya pasang...",
+    "Hujan deras banget tadi pagi, nunggu reda sebentar.",
+    "Antre SPBU panjang sekali, maaf terlambat masuk."
+  ],
+
+  // High-Stakes Timed Executive Crises (v1.6.0 — Real Pressure!)
+  CRISES: [
+    {
+      id: "crisis_poach",
+      title: "Kompetitor Membajak Talenta Bintang!",
+      category: "PERANG TALENTA",
+      timerSec: 45,
+      desc: "Headhunter dari kompetitor langsung menghubungi {emp1} dengan tawaran gaji 25% lebih tinggi. Jika tidak segera direspons sebelum waktu habis, {emp1} akan langsung resign!",
+      needsEmp: true,
+      timeoutPenalty: { resignEmp: true, rep: -6, allMood: -5, msg: "Terlambat merespons! {emp1} menerima tawaran kompetitor dan langsung mengundurkan diri (Reputasi -6)." },
+      choices: [
+        { label: "Counter-Offer Retensi + Paket Karier (Rp 4.500.000 HR)", hint: "Pertahankan {emp1}, naikkan loyalitas & reputasi perusahaan.", effects: { hrBudget: -4500000, loyalty1: 26, mood1: 14, rep: 3, xp: 60 }, result: "{emp1} menolak kompetitor dan makin setia pada perusahaan!" },
+        { label: "Promosi Jalur Cepat (+1 Level & +15% Gaji)", hint: "Beri tanggung jawab baru tanpa memotong Anggaran HR.", effects: { promote1: true, loyalty1: 22, mood1: 16, rep: 2, xp: 55 }, result: "{emp1} bangga dengan promosi ini dan memutuskan bertahan!" },
+        { label: "Lepas Secara Elegan (Exit Interview)", hint: "Hemat anggaran, namun kehilangan 1 karyawan aktif.", effects: { resignEmp: true, rep: -1, xp: 20 }, result: "{emp1} berpamitan baik-baik menuju perusahaan kompetitor." }
+      ]
+    },
+    {
+      id: "crisis_audit",
+      title: "Inspeksi Mendadak Disnaker & Audit Kepatuhan",
+      category: "AUDIT DARURAT",
+      timerSec: 45,
+      desc: "Tim inspektor tiba mendadak di lobby untuk memeriksa kontrak kerja, jam lembur, dan integritas dokumen karyawan. Respons cepat dibutuhkan sebelum denda otomatis dijatuhkan!",
+      needsEmp: false,
+      timeoutPenalty: { cash: -18000000, rep: -8, msg: "Inspeksi tidak ditangani tepat waktu! Perusahaan dijatuhi denda kepatuhan Rp 18.000.000 & Reputasi -8." },
+      choices: [
+        { label: "Buka Audit Transparan (Cek Integritas & Lembur)", hint: "Gratis bila tim jujur & sedikit lembur; kena denda Rp 6 Jt per karyawan manipulatif/lembur ekstrem.", effects: { auditCheck: true, xp: 75 }, result: "Audit selesai diperiksa secara transparan oleh tim inspektor." },
+        { label: "Panggil Konsultan Hukum & Compliance Cepat (Rp 6.500.000 Kas)", hint: "Rapi secara legal & melindungi reputasi perusahaan.", effects: { cash: -6500000, rep: 4, xp: 50 }, result: "Konsultan merapikan seluruh berkas tepat waktu. Inspeksi lolos mulus!" },
+        { label: "Tunda Pemeriksaan & Bayar Denda Administrasi (Rp 12.000.000 Kas)", hint: "Selesai cepat tapi menguras kas & sedikit menurunkan reputasi.", effects: { cash: -12000000, rep: -3, xp: 20 }, result: "Pemeriksaan ditunda dengan biaya administrasi cukup besar." }
+      ]
+    },
+    {
+      id: "crisis_client",
+      title: "Klien Utama Mengancam Putus Kontrak!",
+      category: "KRISIS BISNIS",
+      timerSec: 50,
+      desc: "Klien korporat terbesar mengeluhkan keterlambatan laporan proyek dan memberi ultimatum sebelum jam pulang hari ini!",
+      needsEmp: false,
+      timeoutPenalty: { cash: -22000000, rep: -9, allMood: -6, msg: "Ultimatum klien terlewat! Kontrak diputus — kerugian Rp 22.000.000 & Reputasi -9." },
+      choices: [
+        { label: "Bentuk Task Force Lembur Darurat + Insentif (Rp 4.000.000 HR)", hint: "Selesaikan revisi hari ini juga; energi tim turun -12 tapi kontrak aman & bonus klien cair!", effects: { hrBudget: -4000000, cash: 8000000, allEnergy: -12, rep: 4, xp: 70 }, result: "Task force bekerja kilat! Klien sangat puas dan membayar bonus proyek Rp 8 Juta!" },
+        { label: "Negosiasi Perpanjangan SLA & Diskon Tagihan (Rp 8.500.000 Kas)", hint: "Jaga energi tim tetap sehat dengan kompensasi diskon klien.", effects: { cash: -8500000, allMood: 4, rep: 1, xp: 45 }, result: "Klien menerima diskon & perpanjangan waktu; tim lega tidak perlu lembur." },
+        { label: "Pertahankan Harga & Risiko Kehilangan Klien", hint: "Tidak keluar biaya, tapi reputasi dan arus kas terancam.", effects: { cash: -14000000, rep: -6, xp: 15 }, result: "Klien kecewa dan mengalihkan sebagian proyeknya ke kompetitor." }
+      ]
+    },
+    {
+      id: "crisis_strike",
+      title: "Gejolak Beban Kerja & Ancaman Mogok!",
+      category: "DARURAT SDM",
+      timerSec: 45,
+      desc: "Tekanan target memicu keresahan di ruang kerja. Perwakilan staf mendesak HRD segera merespons sebelum produktivitas lumpuh total!",
+      needsEmp: false,
+      timeoutPenalty: { allMood: -14, allEnergy: -10, rep: -7, cash: -10000000, msg: "Aksi mogok singkat terjadi! Operasional terganggu (-Rp 10 Jt, Moral -14, Reputasi -7)." },
+      choices: [
+        { label: "Townhall Terbuka + Reset Lembur & Tunjangan Kesehatan (Rp 5.000.000 HR)", hint: "Normalkan jadwal seluruh tim yang lembur dan pulihkan moral drastis.", effects: { hrBudget: -5000000, resetOvertime: true, allMood: 16, allEnergy: 12, rep: 4, xp: 70 }, result: "Suasana langsung mencair! Seluruh tim kembali bersemangat bekerja." },
+        { label: "Dialog Kompromi & Janji Evaluasi KPI", hint: "Tanpa biaya, pemulihan moral moderat.", effects: { allMood: 7, rep: 1, xp: 40 }, result: "Perwakilan tim sepakat kembali bekerja sambil memantau komitmen HRD." },
+        { label: "Ancam Sanksi Tegas Jika Berhenti Bekerja", hint: "Menghentikan gejolak paksa tapi merusak loyalitas & reputasi.", effects: { allMood: -10, allLoyalty: -12, rep: -5, xp: 15 }, result: "Karyawan kembali ke meja dengan wajah tegang; risiko resign meningkat." }
+      ]
+    },
+    {
+      id: "crisis_branch_scandal",
+      title: "Krisis Koordinasi Lintas Cabang!",
+      category: "KRISIS GRUP",
+      timerSec: 50,
+      desc: "Terjadi selisih data anggaran dan keluhan pelanggan besar di salah satu cabang/anak perusahaan yang menyebar ke media sosial!",
+      needsEmp: false,
+      timeoutPenalty: { cash: -16000000, rep: -8, allBranchHealth: -10, msg: "Krisis cabang dibiarkan membesar! Kas -Rp 16 Jt, Reputasi -8, kesehatan semua cabang turun." },
+      choices: [
+        { label: "Terjunkan Tim Audit Pusat & Klarifikasi Publik (Rp 7.500.000 Kas)", hint: "Pulihkan kepercayaan publik & perbaiki seluruh cabang sekaligus.", effects: { cash: -7500000, rep: 5, allBranchHealth: 8, xp: 80 }, result: "Klarifikasi cepat & audit pusat membalikkan sentimen publik menjadi positif!" },
+        { label: "Selesaikan Internal via Anggaran HR (Rp 4.500.000 HR)", hint: "Redam keluhan klien secara senyap.", effects: { hrBudget: -4500000, rep: 1, allBranchHealth: 3, xp: 50 }, result: "Isu mereda sebelum melebar ke media nasional." },
+        { label: "Serahkan ke Manajer Lokal Tanpa Bantuan", hint: "Hemat biaya tapi berisiko merusak reputasi grup.", effects: { rep: -6, allBranchHealth: -6, xp: 15 }, result: "Penanganan lokal terlalu lambat; reputasi grup ikut terdampak." }
+      ]
+    }
+  ],
+
   TUTORIAL_STEPS: [
     {
       title: "Selamat Datang, HRD Manager!",
