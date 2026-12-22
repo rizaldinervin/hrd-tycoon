@@ -64,7 +64,7 @@ window.HRD = window.HRD || {};
         HRD.UI.openInterviewModal(hitBadge.char.id);
       } else if (hitBadge.type === "drama") {
         HRD.UI.openDramaModal();
-      } else if (hitBadge.type === "leave") {
+      } else if (hitBadge.type === "leave" || hitBadge.type === "branch_issue") {
         HRD.UI.selectCharacter(hitBadge.char.id);
       }
       return;

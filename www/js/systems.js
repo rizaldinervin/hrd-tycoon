@@ -7,6 +7,20 @@ window.HRD = window.HRD || {};
 HRD.Systems = (function () {
   let state = null;
   const listeners = {};
+  let checkingMission = false;
+  let lastDoorAudioTs = 0;
+
+  function playDoorThrottled() {
+    const now = Date.now();
+    if (now - lastDoorAudioTs > 280) {
+      lastDoorAudioTs = now;
+      HRD.Audio.playDoor();
+    }
+  }
+
+  function getBranchRenderStage(br) {
+    return (br && br.targetHeadcount > 6) ? 3 : 2;
+  }
 
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
@@ -136,6 +150,62 @@ HRD.Systems = (function () {
       state.hrManager.roleTitle = cObj.title;
       state.hrManager.level = cObj.level;
     }
+    if (!state.activeLocationId) state.activeLocationId = "hq";
+    if (!Array.isArray(state.departingChars)) state.departingChars = [];
+    if (!state.dayPhase) state.dayPhase = "working";
+    if (typeof state.endlessMissionCursor !== "number") state.endlessMissionCursor = 0;
+
+    state.branches.forEach(function (br) {
+      if (!br.hrLeadChar || !Array.isArray(br.staff) || br.staff.length === 0) {
+        const team = HRD.Character.createBranchTeam(br);
+        br.hrLeadChar = team.hrLeadChar;
+        br.staff = team.staff;
+      }
+      if (!Array.isArray(br.departingChars)) br.departingChars = [];
+    });
+
+    if (state.activeLocationId !== "hq" && !state.branches.some(function (b) { return b.id === state.activeLocationId; })) {
+      state.activeLocationId = "hq";
+    }
+  }
+
+  function getActiveLocationId() {
+    return (state && state.activeLocationId) ? state.activeLocationId : "hq";
+  }
+
+  function getActiveBranch() {
+    if (!state || !state.activeLocationId || state.activeLocationId === "hq") return null;
+    return state.branches.find(function (b) { return b.id === state.activeLocationId; }) || null;
+  }
+
+  function getViewTheme() {
+    const loc = getActiveLocationId();
+    const themes = HRD.CONFIG.BRANCH_THEMES || {};
+    return themes[loc] || themes.hq;
+  }
+
+  function setActiveLocation(locId) {
+    if (!state) return false;
+    ensureCareerAndBranches();
+    if (locId === "hq") {
+      state.activeLocationId = "hq";
+      HRD.Pathfinding.rebuildGrid(state.stage || 1);
+      HRD.Audio.playDoor();
+      HRD.Renderer.resetCamera(false);
+      emit("locationChanged", { locId: "hq" });
+      emit("stateChanged", state);
+      return true;
+    }
+    const br = state.branches.find(function (b) { return b.id === locId; });
+    if (!br) return false;
+    state.activeLocationId = br.id;
+    HRD.Pathfinding.rebuildGrid(getBranchRenderStage(br));
+    HRD.Audio.playDoor();
+    HRD.Renderer.resetCamera(false);
+    addLog("Mengunjungi " + br.name + " (" + br.city + " — Nuansa " + getViewTheme().themeName + ").", "teal");
+    emit("locationChanged", { locId: br.id, branch: br });
+    emit("stateChanged", state);
+    return true;
   }
 
   function addCareerXP(amount, reason) {
@@ -353,6 +423,10 @@ HRD.Systems = (function () {
     br.dailyRev = cf.revenue;
     br.dailyCost = cf.cost;
     br.dailyNet = cf.net;
+    const bTeam = HRD.Character.createBranchTeam(br);
+    br.hrLeadChar = bTeam.hrLeadChar;
+    br.staff = bTeam.staff;
+    br.departingChars = [];
     state.branches.push(br);
     state.reputation = clamp(state.reputation + (tpl.entityType === "Perusahaan Anak" ? 4 : 3), 0, 100);
     addCareerXP(tpl.entityType === "Perusahaan Anak" ? 200 : 140, "Ekspansi " + tpl.name);
@@ -376,6 +450,19 @@ HRD.Systems = (function () {
       recordFinance("Rekrutmen Cabang", "Rekrut Staf Lokal — " + br.name, -cost, "hr");
       br.headcount += 1;
       br.productivity = clamp(br.productivity + 4, 25, 100);
+      if (Array.isArray(br.staff)) {
+        const wsPool = HRD.CONFIG.WORKSTATIONS.filter(function (w) { return w.minStage <= getBranchRenderStage(br); });
+        const usedWs = new Set(br.staff.map(function (s) { return s.workstationId; }));
+        const freeWs = wsPool.find(function (w) { return !usedWs.has(w.id); }) || wsPool[br.staff.length % wsPool.length];
+        const newStf = HRD.Character.createSingleBranchStaff(br, br.staff.length + 1, freeWs.id);
+        newStf.x = HRD.CONFIG.SPOTS.entrance.x;
+        newStf.y = HRD.CONFIG.SPOTS.entrance.y;
+        newStf.commuteState = "in_office";
+        HRD.Character.moveTo(newStf, freeWs.seatX, freeWs.seatY, freeWs.facing);
+        HRD.Character.say(newStf, "Halo tim " + br.city + "! Siap bergabung.", 3.6);
+        br.staff.push(newStf);
+        playDoorThrottled();
+      }
       addCareerXP(35, "Rekrutmen Cabang");
       HRD.Audio.playNotify();
       addLog("Staf baru ditempatkan di " + br.name + " (" + br.headcount + "/" + br.targetHeadcount + ").", "teal");
@@ -385,6 +472,15 @@ HRD.Systems = (function () {
       recordFinance("Pelatihan Cabang", "Workshop & Coaching — " + br.name, -cost, "hr");
       br.morale = clamp(br.morale + 10, 20, 100);
       br.productivity = clamp(br.productivity + 7, 25, 100);
+      if (Array.isArray(br.staff)) {
+        br.staff.slice(0, 6).forEach(function (s, idx) {
+          s.celebrateTimer = 3.0;
+          const ms = HRD.CONFIG.SPOTS.meetingSeats[idx % HRD.CONFIG.SPOTS.meetingSeats.length];
+          s.activity = "meeting";
+          HRD.Character.moveTo(s, ms.x, ms.y, ms.facing);
+          if (idx === 0) HRD.Character.say(s, "Workshop seru! Semangat naik!", 3.2);
+        });
+      }
       addCareerXP(40, "Pelatihan Cabang");
       HRD.Audio.playHire();
       addLog("Pelatihan tim " + br.name + " selesai! Moral +10, Prod +7.", "teal");
@@ -395,6 +491,13 @@ HRD.Systems = (function () {
       const issTitle = br.activeIssue.title;
       recordFinance("Inspeksi Cabang", "Atasi " + issTitle + " — " + br.name, -cost, "hr");
       br.activeIssue = null;
+      if (br.hrLeadChar) {
+        br.hrLeadChar.dramaPose = null;
+        br.hrLeadChar.dramaTimer = 0;
+        br.hrLeadChar.celebrateTimer = 3.2;
+        HRD.Character.say(br.hrLeadChar, "Masalah cabang beres! Terima kasih.", 3.5);
+        if (state.activeLocationId === br.id) fxConfetti(br.hrLeadChar.x, br.hrLeadChar.y, 20);
+      }
       br.morale = clamp(br.morale + 9, 20, 100);
       br.productivity = clamp(br.productivity + 5, 25, 100);
       state.reputation = clamp(state.reputation + 1, 0, 100);
@@ -516,6 +619,12 @@ HRD.Systems = (function () {
         history: [{ day: 1, title: (HRD.CONFIG.CAREER_LEVELS[initLv - 1]).title, note: initLv === 4 ? "Mulai sebagai Manager HRD (Mode Cepat)" : "Mulai perjalanan dari posisi Magang HR" }]
       },
       branches: [],
+      activeLocationId: "hq",
+      departingChars: [],
+      dayPhase: "working",
+      closingTimer: 0,
+      closingWarnedDay: 0,
+      endlessMissionCursor: 0,
       tutorialStep: 0,
       tutorialDone: false,
       audioAmbientTimer: 0
@@ -539,6 +648,50 @@ HRD.Systems = (function () {
       }
     }
     ensureCareerAndBranches();
+    // Migrate v1.4.0 stuck instant-completing endless mission ("m_endless_*")!
+    if (state.activeMission && String(state.activeMission.id || "").indexOf("m_endless_") === 0 && state.activeMission.type === "reach_productivity") {
+      const targetProd = state.activeMission.target || clamp(78 + (state.stage * 2), 82, 90);
+      state.activeMission = {
+        id: "m_sustain_prod_" + state.day,
+        title: "Pertahankan Produktivitas Minimal " + targetProd + "% (3 Hari)",
+        desc: "Jaga rata-rata produktivitas kantor minimal " + targetProd + "% pada akhir hari selama 3 hari kerja. Progres bertambah setiap jam pulang 17:00!",
+        type: "sustain_productivity",
+        threshold: targetProd,
+        target: 3,
+        unit: "hari",
+        progress: 0,
+        lastCheckedDay: 0,
+        deadlineDays: 6,
+        startDay: state.day,
+        deadlineDay: state.day + 6,
+        rewardHrBudget: 12000000,
+        rewardRep: 3,
+        completed: false,
+        directorQuote: "Konsistensi adalah kunci! Pertahankan produktivitas tinggi selama 3 hari kerja penuh."
+      };
+      addLog("Target Direktur diperbarui ke mode 'bertahan 3 hari kerja' agar tidak berulang otomatis.", "info");
+    }
+    state.dayPhase = "working";
+    state.closingTimer = 0;
+    state.departingChars = [];
+    const resetCharInOffice = function (ch) {
+      if (!ch) return;
+      if (ch.onLeave) { ch.commuteState = "away"; return; }
+      ch.commuteState = "in_office";
+      ch.arrivalDelay = 0;
+      ch.pendingLeave = false;
+    };
+    resetCharInOffice(state.director);
+    resetCharInOffice(state.hrManager);
+    (state.employees || []).forEach(resetCharInOffice);
+    (state.candidates || []).forEach(resetCharInOffice);
+    (state.branches || []).forEach(function (br) {
+      br.departingChars = [];
+      resetCharInOffice(br.hrLeadChar);
+      (br.staff || []).forEach(resetCharInOffice);
+    });
+    const actBrLoad = getActiveBranch();
+    HRD.Pathfinding.rebuildGrid(actBrLoad ? getBranchRenderStage(actBrLoad) : (state.stage || 1));
     getGroupSummary();
     recalcCompanyMetrics();
     emit("stateLoaded", state);
@@ -573,7 +726,7 @@ HRD.Systems = (function () {
 
   function recalcCompanyMetrics() {
     if (!state) return { productivity: 0, morale: 0, avgEnergy: 0 };
-    const activeEmps = state.employees.filter(function (e) { return !e.onLeave; });
+    const activeEmps = state.employees.filter(function (e) { return !e.onLeave && !e.pendingLeave; });
     if (activeEmps.length === 0) {
       state.avgProductivity = 0;
       state.avgMorale = 60;
@@ -592,50 +745,250 @@ HRD.Systems = (function () {
   }
 
   // ================= SIMULATION LOOP TICK =================
+  function getAllBranchActiveChars(br) {
+    if (!br) return [];
+    const list = [];
+    if (br.hrLeadChar) list.push(br.hrLeadChar);
+    if (Array.isArray(br.staff)) br.staff.forEach(function (s) { list.push(s); });
+    return list;
+  }
+
+  function isAtEntranceDoor(ch) {
+    const ent = HRD.CONFIG.SPOTS.entrance;
+    return Math.hypot(ch.x - ent.x, ch.y - ent.y) <= 0.65 && (!ch.path || ch.path.length === 0);
+  }
+
+  function tickDepartingArray(arr, dt, speedMul) {
+    if (!Array.isArray(arr)) return;
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const dc = arr[i];
+      dc.departTimer = (dc.departTimer || 0) + dt;
+      HRD.Character.updateMovementAndPose(dc, dt, Math.max(1.35, speedMul));
+      if (isAtEntranceDoor(dc) || dc.departTimer > 16) {
+        playDoorThrottled();
+        arr.splice(i, 1);
+      }
+    }
+  }
+
+  function sendCharOutReceptionDoor(ch, speechText, delaySec) {
+    if (!ch || ch.onLeave || ch.commuteState === "away") return;
+    ch.inInterview = false;
+    ch.dramaPose = null;
+    ch.dramaTimer = 0;
+    ch.activity = "idle";
+    ch.commuteState = "leaving";
+    ch.leaveDelay = delaySec || 0;
+    if (ch.leaveDelay <= 0) {
+      if (speechText) HRD.Character.say(ch, speechText, 3.2);
+      HRD.Character.moveTo(ch, HRD.CONFIG.SPOTS.entrance.x, HRD.CONFIG.SPOTS.entrance.y, "SW");
+    } else {
+      ch._queuedLeaveSpeech = speechText || "";
+    }
+  }
+
+  function beginClosingPhase() {
+    if (!state || state.dayPhase === "closing") return;
+    state.dayPhase = "closing";
+    state.closingTimer = 0;
+    state.timeMinutes = HRD.CONFIG.WORK_END_HOUR * 60;
+    if (state.activeInterviewId) {
+      endInterviewSession(true);
+    }
+
+    const byeQuotes = ["Pamit pulang dulu!", "Sampai besok pagi!", "Hati-hati di jalan!", "Selesai hari ini, pulang yuk!", "Duluan ya!"];
+    const hqList = [state.director, state.hrManager].concat(
+      state.employees.filter(function (e) { return !e.onLeave && !e.pendingLeave; }),
+      state.candidates.filter(function (c) { return !c.leaving; })
+    ).filter(Boolean);
+
+    hqList.forEach(function (ch, idx) {
+      const q = ch.kind === "candidate" ? "Besok saya kembali lagi ya." : byeQuotes[idx % byeQuotes.length];
+      sendCharOutReceptionDoor(ch, q, (idx % 4) * 0.25);
+    });
+
+    (state.branches || []).forEach(function (br) {
+      getAllBranchActiveChars(br).forEach(function (ch, idx) {
+        sendCharOutReceptionDoor(ch, byeQuotes[idx % byeQuotes.length], (idx % 4) * 0.25);
+      });
+    });
+
+    addLog("17:00 Jam pulang! Semua karyawan & tamu berjalan keluar melalui Pintu Resepsionis.", "info");
+    emit("closingStarted", state);
+    emit("tickUI", state);
+  }
+
+  function skipClosingPhase() {
+    if (!state || state.dayPhase !== "closing") return;
+    finishEndOfDayAndStartMorning();
+  }
+
+  function getHomeSpotForChar(ch) {
+    if (ch.kind === "director") return { x: HRD.CONFIG.SPOTS.directorDesk.seatX, y: HRD.CONFIG.SPOTS.directorDesk.seatY, facing: HRD.CONFIG.SPOTS.directorDesk.facing, activity: "working" };
+    if (ch.kind === "hr_manager" || ch.kind === "branch_lead") return { x: HRD.CONFIG.SPOTS.hrDesk.seatX, y: HRD.CONFIG.SPOTS.hrDesk.seatY, facing: HRD.CONFIG.SPOTS.hrDesk.facing, activity: "working" };
+    if (ch.kind === "candidate") {
+      const seat = HRD.CONFIG.SPOTS.waitingSeats[ch.waitingSeatIdx >= 0 ? ch.waitingSeatIdx : 0] || HRD.CONFIG.SPOTS.waitingSeats[0];
+      return { x: seat.x, y: seat.y, facing: seat.facing, activity: "waiting" };
+    }
+    const ws = HRD.CONFIG.WORKSTATIONS.find(function (w) { return w.id === ch.workstationId; }) || HRD.CONFIG.WORKSTATIONS[0];
+    return { x: ws.seatX, y: ws.seatY, facing: ws.facing, activity: "working" };
+  }
+
+  function queueMorningArrival(ch, delaySec, speechText, targetSpot) {
+    if (!ch || ch.onLeave) return;
+    ch.x = HRD.CONFIG.SPOTS.entrance.x;
+    ch.y = HRD.CONFIG.SPOTS.entrance.y;
+    ch.facing = "NE";
+    ch.path = [];
+    ch.inInterview = false;
+    ch.pendingLeave = false;
+    ch.commuteState = "waiting_door";
+    ch.arrivalDelay = delaySec;
+    ch._morningSpot = targetSpot;
+    ch._morningSpeech = speechText;
+  }
+
   function tick(dt) {
     if (!state || state.speed === 0) return;
 
     const simSpeed = state.speed;
-    const prevHour = Math.floor(state.timeMinutes / 60);
+    const activeBr = getActiveBranch();
 
-    // Advance clock (pause clock only if modal demands? Keep clock running unless speed=0)
-    state.timeMinutes += dt * HRD.CONFIG.MINUTES_PER_REAL_SEC * simSpeed;
+    tickDepartingArray(state.departingChars, dt, simSpeed);
+    if (activeBr) tickDepartingArray(activeBr.departingChars, dt, simSpeed);
+
+    if (state.dayPhase === "closing") {
+      state.closingTimer = (state.closingTimer || 0) + dt * simSpeed;
+      const walkMul = Math.max(1.9, simSpeed * 1.45);
+      const checkLeavingPool = function (pool, countTag) {
+        let stillWalking = 0;
+        pool.forEach(function (ch) {
+          if (!ch || ch.onLeave || ch.commuteState === "away") return;
+          if (ch.leaveDelay && ch.leaveDelay > 0) {
+            ch.leaveDelay -= dt * simSpeed;
+            stillWalking += 1;
+            if (ch.leaveDelay <= 0) {
+              if (ch._queuedLeaveSpeech) {
+                HRD.Character.say(ch, ch._queuedLeaveSpeech, 2.8);
+                ch._queuedLeaveSpeech = "";
+              }
+              HRD.Character.moveTo(ch, HRD.CONFIG.SPOTS.entrance.x, HRD.CONFIG.SPOTS.entrance.y, "SW");
+            }
+            return;
+          }
+          HRD.Character.updateMovementAndPose(ch, dt, walkMul);
+          if (isAtEntranceDoor(ch)) {
+            ch.commuteState = "away";
+            ch.path = [];
+            playDoorThrottled();
+            if (countTag && ch.kind !== "candidate") {
+              fxText(HRD.CONFIG.SPOTS.entrance.x, HRD.CONFIG.SPOTS.entrance.y, "Pulang", "#E9C786");
+            }
+          } else {
+            stillWalking += 1;
+          }
+        });
+        return stillWalking;
+      };
+
+      const hqList = [state.director, state.hrManager].concat(state.employees, state.candidates).filter(Boolean);
+      const activeList = activeBr ? getAllBranchActiveChars(activeBr) : [];
+      const remVisible = activeBr ? checkLeavingPool(activeList, true) : checkLeavingPool(hqList, true);
+      if (activeBr) checkLeavingPool(hqList, false);
+
+      if (remVisible === 0 || state.closingTimer >= 16) {
+        finishEndOfDayAndStartMorning();
+      }
+      return;
+    }
+
+    const prevHour = Math.floor(state.timeMinutes / 60);
+    if (state.activeInterviewId && state.timeMinutes >= HRD.CONFIG.WORK_END_HOUR * 60 - 1) {
+      state.timeMinutes = HRD.CONFIG.WORK_END_HOUR * 60 - 1;
+    } else {
+      state.timeMinutes += dt * HRD.CONFIG.MINUTES_PER_REAL_SEC * simSpeed;
+    }
     const curHour = Math.floor(state.timeMinutes / 60);
 
-    // Update all characters smoothly
-    const allChars = [state.director, state.hrManager].concat(state.employees, state.candidates);
-    allChars.forEach(function (ch) {
-      if (!ch) return;
-      HRD.Character.updateMovementAndPose(ch, dt, simSpeed);
-      HRD.Character.tickAutonomousAI(ch, state, dt * simSpeed);
-    });
+    if (state.dayPhase === "working" && state.timeMinutes >= 16 * 60 + 40 && state.closingWarnedDay !== state.day) {
+      state.closingWarnedDay = state.day;
+      addLog("16:40 — Sebentar lagi jam pulang (17:00). Semua bersiap merapikan meja.", "info");
+      emit("closingWarning", state);
+    }
 
-    // Remove candidates who finished walking out the front door
+    const hqAllChars = [state.director, state.hrManager].concat(state.employees, state.candidates);
+    let anyArriving = false;
+    const arriveWalkMul = state.dayPhase === "arriving" ? Math.max(1.9, simSpeed * 1.45) : simSpeed;
+
+    const stepCharList = function (list, isViewed) {
+      list.forEach(function (ch) {
+        if (!ch) return;
+        if (ch.commuteState === "waiting_door") {
+          anyArriving = true;
+          HRD.Character.updateMovementAndPose(ch, dt, arriveWalkMul);
+          if (ch.arrivalDelay <= 0) {
+            ch.commuteState = "arriving";
+            if (isViewed) playDoorThrottled();
+            const spot = ch._morningSpot || getHomeSpotForChar(ch);
+            ch.activity = spot.activity;
+            HRD.Character.moveTo(ch, spot.x, spot.y, spot.facing);
+            if (ch._morningSpeech) {
+              HRD.Character.say(ch, ch._morningSpeech, 2.8);
+              ch._morningSpeech = "";
+            }
+          }
+          return;
+        }
+        HRD.Character.updateMovementAndPose(ch, dt, ch.commuteState === "arriving" ? arriveWalkMul : simSpeed);
+        if (ch.commuteState === "arriving") {
+          anyArriving = true;
+          if (!ch.path || ch.path.length === 0) {
+            ch.commuteState = "in_office";
+          }
+          return;
+        }
+        if (ch.pendingLeave && ch.commuteState === "leaving" && isAtEntranceDoor(ch)) {
+          ch.onLeave = true;
+          ch.pendingLeave = false;
+          ch.commuteState = "away";
+          ch.path = [];
+          playDoorThrottled();
+          return;
+        }
+        HRD.Character.tickAutonomousAI(ch, state, dt * simSpeed);
+      });
+    };
+
+    stepCharList(hqAllChars, !activeBr);
+    if (activeBr) stepCharList(getAllBranchActiveChars(activeBr), true);
+
+    if (state.dayPhase === "arriving" && !anyArriving) {
+      state.dayPhase = "working";
+    }
+
     for (let i = state.candidates.length - 1; i >= 0; i--) {
       const c = state.candidates[i];
-      if (c.leaving && (!c.path || c.path.length === 0)) {
+      if (c.leaving && (isAtEntranceDoor(c) || (!c.path || c.path.length === 0))) {
+        playDoorThrottled();
         state.candidates.splice(i, 1);
       }
     }
 
-    // Subtle ambient office sound cues
     state.audioAmbientTimer += dt;
     if (state.audioAmbientTimer > 2.4) {
       state.audioAmbientTimer = 0;
-      const typingCount = state.employees.filter(function (e) { return e.pose === "typing"; }).length;
+      const typingCount = state.employees.filter(function (e) { return !e.onLeave && e.pose === "typing"; }).length;
       if (typingCount > 0 && Math.random() < 0.45) {
         HRD.Audio.playKeyboard();
       }
     }
 
-    // Hourly Simulation Step
-    if (curHour > prevHour && curHour <= HRD.CONFIG.WORK_END_HOUR) {
+    if (curHour > prevHour && curHour <= HRD.CONFIG.WORK_END_HOUR - 1) {
       processHourlyStep(curHour);
     }
 
-    // End of Workday (17:00)
-    if (state.timeMinutes >= HRD.CONFIG.WORK_END_HOUR * 60) {
-      processEndOfDay();
+    if (state.timeMinutes >= HRD.CONFIG.WORK_END_HOUR * 60 && state.dayPhase !== "closing") {
+      beginClosingPhase();
     }
   }
 
@@ -716,7 +1069,7 @@ HRD.Systems = (function () {
     emit("tickUI", state);
   }
 
-  function processEndOfDay() {
+  function finishEndOfDayAndStartMorning() {
     const stageObj = getStageObj();
     recalcCompanyMetrics();
 
@@ -809,13 +1162,54 @@ HRD.Systems = (function () {
 
     addLog("Hari " + state.day + " selesai. Pendapatan: " + formatIDR(dailyRev) + " | Ops: " + formatIDR(opsCost), "teal");
 
-    // Advance to Next Morning
-    state.day += 1;
-    state.timeMinutes = HRD.CONFIG.WORK_START_HOUR * 60;
+    // Check daily sustained executive missions ONCE per finished workday!
+    const actM = state.activeMission;
+    if (actM && !actM.completed && actM.lastCheckedDay !== state.day) {
+      if (actM.type === "sustain_productivity") {
+        actM.lastCheckedDay = state.day;
+        if (state.avgProductivity >= actM.threshold) {
+          actM.progress = (actM.progress || 0) + 1;
+          addLog("Target bertahan tercapai hari ini (" + actM.progress + "/" + actM.target + " hari)!", "teal");
+        } else {
+          actM.progress = Math.max(0, (actM.progress || 0) - 1);
+          addLog("Produktivitas (" + state.avgProductivity + "%) di bawah target " + actM.threshold + "% — progres ditahan.", "warn");
+        }
+      } else if (actM.type === "sustain_morale_rep") {
+        actM.lastCheckedDay = state.day;
+        if (state.avgMorale >= actM.targetMorale && state.reputation >= actM.targetRep) {
+          actM.progress = (actM.progress || 0) + 1;
+        }
+      } else if (actM.type === "sustain_branch_health") {
+        actM.lastCheckedDay = state.day;
+        const grpNow = getGroupSummary();
+        if (grpNow.branchCount > 0 && grpNow.avgBranchHealth >= actM.threshold) {
+          actM.progress = (actM.progress || 0) + 1;
+        }
+      }
+      checkMissionProgress();
+    }
 
-    // Overnight rest & leave countdown
+    // Advance to Next Morning (07:50 — Staff walk back in through the Receptionist Door!)
+    state.day += 1;
+    state.timeMinutes = HRD.CONFIG.WORK_START_HOUR * 60 - 10;
+    state.dayPhase = "arriving";
+    state.closingTimer = 0;
+
+    const morningQuotes = ["Selamat pagi!", "Semangat hari baru!", "Pagi semua!", "Kopi dulu yuk pagi ini.", "Siap fokus!"];
+    let arriveIdx = 0;
+    const scheduleArrival = function (ch, customMsg) {
+      if (!ch || ch.onLeave) return;
+      const msg = customMsg || morningQuotes[arriveIdx % morningQuotes.length];
+      queueMorningArrival(ch, 0.25 + arriveIdx * 0.52, msg, getHomeSpotForChar(ch));
+      arriveIdx += 1;
+    };
+
     state.employees.forEach(function (emp) {
       emp.coachedToday = false;
+      if (emp.pendingLeave) {
+        emp.onLeave = true;
+        emp.pendingLeave = false;
+      }
       if (emp.onLeave) {
         emp.leaveDaysLeft -= 1;
         if (emp.leaveDaysLeft <= 0) {
@@ -823,27 +1217,28 @@ HRD.Systems = (function () {
           emp.energy = 100;
           emp.mood = clamp(emp.mood + 16, 0, 100);
           emp.loyalty = clamp(emp.loyalty + 8, 0, 100);
-          const ws = HRD.CONFIG.WORKSTATIONS.find(function (w) { return w.id === emp.workstationId; });
-          if (ws) {
-            emp.x = ws.seatX;
-            emp.y = ws.seatY;
-            emp.facing = ws.facing;
-            emp.activity = "working";
-          }
-          addLog(emp.name + " kembali masuk kerja setelah cuti dalam kondisi segar.", "info");
+          scheduleArrival(emp, "Kembali masuk segar habis cuti!");
+          addLog(emp.name + " kembali masuk kerja setelah cuti melalui Pintu Resepsionis.", "info");
+        } else {
+          emp.commuteState = "away";
         }
       } else {
         emp.energy = clamp(emp.energy + 42, 40, 100);
-        // Reset to desk each morning cleanly
-        const ws = HRD.CONFIG.WORKSTATIONS.find(function (w) { return w.id === emp.workstationId; });
-        if (ws) {
-          emp.x = ws.seatX;
-          emp.y = ws.seatY;
-          emp.facing = ws.facing;
-          emp.path = [];
-          emp.activity = "working";
-        }
+        scheduleArrival(emp);
       }
+    });
+    scheduleArrival(state.director, "Selamat pagi, tim!");
+    scheduleArrival(state.hrManager, "Pagi! Mari cek target hari ini.");
+    state.candidates.filter(function (c) { return !c.leaving; }).forEach(function (c) {
+      scheduleArrival(c, "Permisi, hadir kembali untuk interview.");
+    });
+
+    (state.branches || []).forEach(function (br) {
+      let bIdx = 0;
+      getAllBranchActiveChars(br).forEach(function (ch) {
+        queueMorningArrival(ch, 0.3 + bIdx * 0.5, morningQuotes[bIdx % morningQuotes.length], getHomeSpotForChar(ch));
+        bIdx += 1;
+      });
     });
 
     // Check mission deadline expiration
@@ -1253,12 +1648,13 @@ HRD.Systems = (function () {
     if (!emp) return false;
     emp.leaveRequested = false;
     if (approve) {
-      emp.onLeave = true;
+      emp.pendingLeave = true;
       emp.leaveDaysLeft = 1;
       emp.mood = clamp(emp.mood + 10, 0, 100);
       emp.loyalty = clamp(emp.loyalty + 10, 0, 100);
       emp.history.unshift("Hari " + state.day + ": Pengajuan cuti disetujui HRD.");
-      addLog("Cuti " + emp.name + " disetujui. Akan kembali segar besok.", "teal");
+      sendCharOutReceptionDoor(emp, "Izin cuti disetujui, pamit pulang dulu!", 0);
+      addLog("Cuti " + emp.name + " disetujui — berjalan keluar melalui Pintu Resepsionis.", "teal");
     } else {
       emp.mood = clamp(emp.mood - 14, 5, 100);
       emp.loyalty = clamp(emp.loyalty - 10, 5, 100);
@@ -1278,6 +1674,17 @@ HRD.Systems = (function () {
     const emp = state.employees[idx];
     state.employees.splice(idx, 1);
     state.stats.resignations += 1;
+    if (!Array.isArray(state.departingChars)) state.departingChars = [];
+    const ghost = Object.assign({}, emp, {
+      id: emp.id + "_exit",
+      onLeave: false, pendingLeave: false, leaving: true,
+      commuteState: "leaving", departTimer: 0,
+      dramaPose: reason === "fire" ? "sad" : null,
+      dramaTimer: reason === "fire" ? 12 : 0
+    });
+    HRD.Character.say(ghost, reason === "fire" ? "Baik, saya bereskan barang & pamit..." : "Terima kasih atas kesempatannya, pamit!", 3.8);
+    HRD.Character.moveTo(ghost, HRD.CONFIG.SPOTS.entrance.x, HRD.CONFIG.SPOTS.entrance.y, "SW");
+    state.departingChars.push(ghost);
     if (reason === "fire") {
       state.reputation = clamp(state.reputation - 4, 0, 100);
       addLog(emp.name + " diberhentikan dari perusahaan. Reputasi -4.", "danger");
@@ -1483,6 +1890,9 @@ HRD.Systems = (function () {
 
     if (emp1) fxText(emp1.x, emp1.y, "Konflik Selesai!", "#5EC17E");
     state.stats.dramasResolved += 1;
+    if (state.activeMission && state.activeMission.type === "resolve_dramas" && !state.activeMission.completed) {
+      state.activeMission.progress = (state.activeMission.progress || 0) + 1;
+    }
     addCareerXP(45, "Drama Diselesaikan");
     state.activeDrama = null;
     addLog("Drama '" + drama.title + "' diselesaikan: " + ch.result, "teal");
@@ -1495,36 +1905,42 @@ HRD.Systems = (function () {
 
   // ================= DIRECTOR MISSIONS & EVALUATIONS =================
   function checkMissionProgress() {
+    if (checkingMission || !state) return;
     const m = state.activeMission;
     if (!m || m.completed) return;
 
-    if (m.type === "reach_productivity") {
-      m.progress = state.avgProductivity;
-    } else if (m.type === "reach_stage") {
-      m.progress = state.stage;
-    } else if (m.type === "morale_and_rep") {
-      m.progress = (state.avgMorale >= m.targetMorale && state.reputation >= m.targetRep) ? 1 : 0;
-    }
+    checkingMission = true;
+    try {
+      if (m.type === "reach_productivity") {
+        m.progress = state.avgProductivity;
+      } else if (m.type === "reach_stage") {
+        m.progress = state.stage;
+      } else if (m.type === "morale_and_rep") {
+        m.progress = (state.avgMorale >= m.targetMorale && state.reputation >= m.targetRep) ? 1 : 0;
+      }
 
-    if (m.progress >= m.target) {
-      m.completed = true;
-      recordFinance("Bonus Misi Direktur", "Hadiah Target: " + m.title, m.rewardHrBudget, "hr");
-      state.reputation = clamp(state.reputation + m.rewardRep, 0, 100);
-      state.director.celebrateTimer = 3.5;
-      HRD.Character.say(state.director, "Kerja luar biasa, HRD Manager!", 4.2);
-      addCareerXP(120, "Misi Direktur");
-      fxText(state.director.x, state.director.y, "TARGET TERCAPAI!", "#F4CE74");
-      fxConfetti(state.director.x, state.director.y, 28);
-      state.completedMissions.push({
-        title: m.title,
-        completedDay: state.day,
-        rewardHrBudget: m.rewardHrBudget
-      });
-      HRD.Audio.playHire();
-      addLog("TARGET DIREKTUR TERCAPAI: " + m.title + " (Anggaran HR +" + formatIDR(m.rewardHrBudget) + ", Rep +" + m.rewardRep + ")", "teal");
-      const completedCopy = Object.assign({}, m);
-      advanceNextMission(true);
-      emit("missionCompleted", completedCopy);
+      if (m.progress >= m.target) {
+        m.completed = true;
+        recordFinance("Bonus Misi Direktur", "Hadiah Target: " + m.title, m.rewardHrBudget, "hr");
+        state.reputation = clamp(state.reputation + m.rewardRep, 0, 100);
+        state.director.celebrateTimer = 3.5;
+        HRD.Character.say(state.director, "Kerja luar biasa, HRD Manager!", 4.2);
+        addCareerXP(120, "Misi Direktur");
+        fxText(state.director.x, state.director.y, "TARGET TERCAPAI!", "#F4CE74");
+        fxConfetti(state.director.x, state.director.y, 28);
+        state.completedMissions.push({
+          title: m.title,
+          completedDay: state.day,
+          rewardHrBudget: m.rewardHrBudget
+        });
+        HRD.Audio.playHire();
+        addLog("TARGET DIREKTUR TERCAPAI: " + m.title + " (Anggaran HR +" + formatIDR(m.rewardHrBudget) + ", Rep +" + m.rewardRep + ")", "teal");
+        const completedCopy = Object.assign({}, m);
+        advanceNextMission(true);
+        emit("missionCompleted", completedCopy);
+      }
+    } finally {
+      checkingMission = false;
     }
   }
 
@@ -1539,23 +1955,84 @@ HRD.Systems = (function () {
         completed: false
       });
     } else {
-      // Dynamic Endless Executive Challenge so game has rich replay value!
-      const targetProd = clamp(78 + (state.stage * 3), 80, 92);
-      state.activeMission = {
-        id: "m_endless_" + state.day,
-        title: "Pertahankan Produktivitas Elite Minimal " + targetProd + "%",
-        desc: "Tantangan lanjutan Pak Hendra: buktikan konsistensi kepemimpinan HRD Anda pada skala perusahaan saat ini.",
-        type: "reach_productivity",
-        target: targetProd,
+      const pool = [];
+      const targetProd = clamp(78 + (state.stage * 2), 82, 90);
+      pool.push({
+        id: "m_sustain_prod_" + state.day,
+        title: "Pertahankan Produktivitas Minimal " + targetProd + "% (3 Hari)",
+        desc: "Jaga rata-rata produktivitas kantor minimal " + targetProd + "% pada akhir hari selama 3 hari kerja. Progres bertambah setiap jam pulang 17:00!",
+        type: "sustain_productivity",
+        threshold: targetProd,
+        target: 3,
+        unit: "hari",
         deadlineDays: 6,
+        rewardHrBudget: 12000000,
+        rewardRep: 3,
+        directorQuote: "Konsistensi adalah kunci! Pertahankan produktivitas minimal " + targetProd + "% selama 3 hari kerja."
+      });
+      pool.push({
+        id: "m_train_rot_" + state.day,
+        title: "Latih 4 Karyawan pada Periode Ini",
+        desc: "Jalankan program pelatihan di menu Pelatihan untuk meningkatkan kompetensi 4 peserta aktif.",
+        type: "train_count",
+        target: 4,
+        unit: "peserta",
+        deadlineDays: 6,
+        rewardHrBudget: 11000000,
+        rewardRep: 3,
+        directorQuote: "Terus perbarui kemampuan tim kita melalui program pelatihan terarah!"
+      });
+      pool.push({
+        id: "m_sustain_morale_" + state.day,
+        title: "Jaga Moral ≥ 78% & Reputasi ≥ " + Math.min(92, 74 + state.stage * 3) + " (3 Hari)",
+        desc: "Pastikan moral tim dan reputasi perusahaan bertahan tinggi selama 3 hari kerja berturut-turut saat tutup kantor.",
+        type: "sustain_morale_rep",
+        targetMorale: 78,
+        targetRep: Math.min(92, 74 + state.stage * 3),
+        target: 3,
+        unit: "hari",
+        deadlineDays: 6,
+        rewardHrBudget: 12500000,
+        rewardRep: 3,
+        directorQuote: "Budaya kerja sehat menjaga performa jangka panjang. Pertahankan moral dan reputasi selama 3 hari!"
+      });
+      pool.push({
+        id: "m_drama_rot_" + state.day,
+        title: "Selesaikan 2 Kasus Drama Kantor",
+        desc: "Tangani 2 skenario dinamika/drama kantor secara profesional saat muncul di kantor.",
+        type: "resolve_dramas",
+        target: 2,
+        unit: "kasus",
+        deadlineDays: 8,
+        rewardHrBudget: 10000000,
+        rewardRep: 3,
+        directorQuote: "Dinamika tim selalu muncul. Selesaikan 2 situasi kantor dengan bijaksana!"
+      });
+      if ((state.branches || []).length > 0) {
+        pool.push({
+          id: "m_sustain_branch_" + state.day,
+          title: "Jaga Kesehatan Rata-rata Cabang ≥ 75% (3 Hari)",
+          desc: "Awasi cabang dan perusahaan anak agar rata-rata kesehatannya bertahan di atas 75% selama 3 hari kerja.",
+          type: "sustain_branch_health",
+          threshold: 75,
+          target: 3,
+          unit: "hari",
+          deadlineDays: 6,
+          rewardHrBudget: 14000000,
+          rewardRep: 4,
+          directorQuote: "Kunjungi kantor cabang secara berkala dan pastikan kesehatannya prima selama 3 hari!"
+        });
+      }
+      const curIdx = (state.endlessMissionCursor || 0) % pool.length;
+      state.endlessMissionCursor = curIdx + 1;
+      const picked = pool[curIdx];
+      state.activeMission = Object.assign({}, picked, {
         startDay: state.day,
-        deadlineDay: state.day + 6,
-        progress: state.avgProductivity,
-        rewardHrBudget: 20000000,
-        rewardRep: 5,
-        completed: false,
-        directorQuote: "Perusahaan terus tumbuh. Pastikan standar produktivitas kita tetap di puncak!"
-      };
+        deadlineDay: state.day + picked.deadlineDays,
+        progress: 0,
+        lastCheckedDay: 0,
+        completed: false
+      });
     }
     emit("stateChanged", state);
   }
@@ -1664,7 +2141,7 @@ HRD.Systems = (function () {
 
     recordFinance("Ekspansi", "Ekspansi ke Tahap " + nextStage.id + ": " + nextStage.name, -nextStage.upgradeCost, "cash");
     state.stage = nextStage.id;
-    HRD.Pathfinding.rebuildGrid(state.stage);
+    if (getActiveLocationId() === "hq") HRD.Pathfinding.rebuildGrid(state.stage);
     state.reputation = clamp(state.reputation + 5, 0, 100);
     state.hrBudget += Math.round(nextStage.hrMonthlyAllocation * 0.4);
 
@@ -1724,6 +2201,11 @@ HRD.Systems = (function () {
     submitPromotionExam: submitPromotionExam,
     openBranch: openBranch,
     branchAction: branchAction,
+    getActiveLocationId: getActiveLocationId,
+    getActiveBranch: getActiveBranch,
+    getViewTheme: getViewTheme,
+    setActiveLocation: setActiveLocation,
+    skipClosingPhase: skipClosingPhase,
     addLog: addLog
   };
 })();

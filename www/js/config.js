@@ -4,7 +4,7 @@
 window.HRD = window.HRD || {};
 
 HRD.CONFIG = {
-  VERSION: "1.4.0",
+  VERSION: "1.5.0",
   GRID_COLS: 24,
   GRID_ROWS: 18,
   TILE_W: 64,
@@ -311,6 +311,184 @@ HRD.CONFIG = {
       desc: "Perusahaan anak berbasis teknologi bernilai tambah tinggi; sangat memperkuat posisi menuju Direktur."
     }
   ],
+
+  // Distinct Visual Themes & Architectural Vibes per Office Location (v1.5.0)
+  BRANCH_THEMES: {
+    hq: {
+      id: "hq",
+      themeName: "Klasik Korporat",
+      cityTag: "Kantor Pusat",
+      accentDecor: "classic_hq",
+      signBg: "#283D66", signBgUp: "#1B2A4A", signBorder: "#B68656", signBorderUp: "#E4B963", signText: "#F6F1E7",
+      bgMorning: ["#223A5C", "#182840"], bgDay: ["#253D60", "#18273E"], bgLate: ["#242B46", "#151D31"],
+      skyMorning: ["#92C5DF", "#E8F4F8"], skyDay: ["#89C2E0", "#E4F3FA"], skyGolden: ["#E8A96B", "#FCE3B6"],
+      slabLeft: "#142038", slabRight: "#1E3052", slabAccent: "rgba(212, 168, 87, 0.35)",
+      wallNorth: "#DFD7C8", wallSouth: "#D3CABB", wallTrimNorth: "#24395E", wallTrimSouth: "#1B2A4A", baseboard: "#8C6239",
+      deskTop: "#DCBA8F", deskLeft: "#A97D50", deskRight: "#8C633B",
+      chairFabric: "#445775", chairErgo: "#2F6F73",
+      sofaTop: "#80A087", sofaLeft: "#5F7E66", sofaRight: "#4A6651",
+      glassTint: "rgba(164, 214, 224, 0.36)", monitorGlow: "#BCE9EB",
+      floors: {
+        carpet_navy: ["#324970", "#2C4164"], wood_warm: ["#D7BA92", "#CEAE83"],
+        cream_tile: ["#F4EEE3", "#ECE4D6"], sage_carpet: ["#A8C2AD", "#9DB9A2"],
+        hallway: ["#DFE4EA", "#D6DCE3"], cream_wood: ["#EFE6D6", "#E7DCC9"],
+        pantry_tile: ["#F3F0EA", "#DFECEA"], sage_lounge: ["#BFD2C2", "#B4C9B8"],
+        marble_cream: ["#FAF6EE", "#F0EAE0"], expansion_zone: ["#CFD6DD", "#C5CDD5"],
+        expansion_unlocked: ["#ECE2D2", "#E4D8C4"]
+      },
+      rugs: [
+        ["rgba(27, 42, 74, 0.42)", "rgba(212, 168, 87, 0.55)"],
+        ["rgba(182, 134, 86, 0.16)", "rgba(140, 98, 57, 0.30)"],
+        ["rgba(47, 111, 115, 0.16)", "rgba(47, 111, 115, 0.32)"],
+        ["rgba(125, 155, 132, 0.20)", "rgba(87, 115, 93, 0.30)"]
+      ]
+    },
+    br_surabaya: {
+      id: "br_surabaya",
+      themeName: "Pesisir Terakota & Logistik",
+      cityTag: "Surabaya • Hub Jatim",
+      accentDecor: "coastal_sby",
+      signBg: "#7D3E2B", signBgUp: "#5B2B1E", signBorder: "#E6B478", signBorderUp: "#F6C978", signText: "#FFF5EC",
+      bgMorning: ["#254059", "#1B2E40"], bgDay: ["#2B4861", "#1B2F42"], bgLate: ["#3B2B3A", "#1E1A2A"],
+      skyMorning: ["#7CC2E2", "#E4F5FC"], skyDay: ["#6CB8DE", "#E3F2FA"], skyGolden: ["#EC9B63", "#FDE0AF"],
+      slabLeft: "#2B2220", slabRight: "#4A342C", slabAccent: "rgba(232, 165, 92, 0.48)",
+      wallNorth: "#EAD9C9", wallSouth: "#DFC8B4", wallTrimNorth: "#8E4530", wallTrimSouth: "#6E3323", baseboard: "#5B3B2E",
+      deskTop: "#E0BA8E", deskLeft: "#AE7E4E", deskRight: "#8A5E35",
+      chairFabric: "#3B5978", chairErgo: "#B85C38",
+      sofaTop: "#C98966", sofaLeft: "#A2684A", sofaRight: "#845238",
+      glassTint: "rgba(155, 206, 224, 0.36)", monitorGlow: "#C4ECF2",
+      floors: {
+        carpet_navy: ["#415A77", "#384E68"], wood_warm: ["#DEBA8E", "#D4AC7D"],
+        cream_tile: ["#F5ECE3", "#ECE0D2"], sage_carpet: ["#D8B89E", "#CCA88C"],
+        hallway: ["#E6DFD6", "#DDD4C9"], cream_wood: ["#F0E2D0", "#E8D7C2"],
+        pantry_tile: ["#F7F1EB", "#E8DED4"], sage_lounge: ["#DEC3AD", "#D4B69E"],
+        marble_cream: ["#FAF3EB", "#F0E5D9"], expansion_zone: ["#D8CFC6", "#CFC4BA"],
+        expansion_unlocked: ["#EADBC9", "#E1CFBA"]
+      },
+      rugs: [
+        ["rgba(142, 69, 48, 0.34)", "rgba(230, 180, 120, 0.65)"],
+        ["rgba(65, 90, 119, 0.18)", "rgba(65, 90, 119, 0.38)"],
+        ["rgba(184, 92, 56, 0.15)", "rgba(184, 92, 56, 0.34)"],
+        ["rgba(201, 137, 102, 0.22)", "rgba(142, 69, 48, 0.34)"]
+      ]
+    },
+    br_bandung: {
+      id: "br_bandung",
+      themeName: "Studio Botani Dataran Tinggi",
+      cityTag: "Bandung • Hub Kreatif",
+      accentDecor: "botanical_bdg",
+      signBg: "#2E5B4C", signBgUp: "#214338", signBorder: "#B5D6B2", signBorderUp: "#E6C882", signText: "#F2FAF5",
+      bgMorning: ["#1F3C3B", "#14292A"], bgDay: ["#234440", "#162C2B"], bgLate: ["#24303B", "#161E26"],
+      skyMorning: ["#9AD1CB", "#ECF8F5"], skyDay: ["#8EC8CE", "#E9F5F6"], skyGolden: ["#DCA67C", "#F8E6CE"],
+      slabLeft: "#1B2E29", slabRight: "#26423A", slabAccent: "rgba(165, 214, 178, 0.45)",
+      wallNorth: "#DFE9DF", wallSouth: "#D1DFD2", wallTrimNorth: "#2E5B4C", wallTrimSouth: "#23473B", baseboard: "#7A5D44",
+      deskTop: "#E7D5B8", deskLeft: "#C1A781", deskRight: "#A38A67",
+      chairFabric: "#4B7A67", chairErgo: "#2E5B4C",
+      sofaTop: "#6DA187", sofaLeft: "#508068", sofaRight: "#3C6350",
+      glassTint: "rgba(162, 224, 206, 0.34)", monitorGlow: "#C8F2E2",
+      floors: {
+        carpet_navy: ["#355D54", "#2E5149"], wood_warm: ["#E4D0AE", "#DAC39D"],
+        cream_tile: ["#F2F6F0", "#E8EEE5"], sage_carpet: ["#B2CEBA", "#A4C2AD"],
+        hallway: ["#E1EAE3", "#D7E1D9"], cream_wood: ["#F2EADF", "#E8DEC9"],
+        pantry_tile: ["#F4F6F0", "#E2EDE4"], sage_lounge: ["#C2D9C5", "#B5CEB8"],
+        marble_cream: ["#F7FAF5", "#EDF2EA"], expansion_zone: ["#CFD8D0", "#C5CFC6"],
+        expansion_unlocked: ["#EAE3D2", "#E0D7C3"]
+      },
+      rugs: [
+        ["rgba(46, 91, 76, 0.34)", "rgba(218, 195, 130, 0.62)"],
+        ["rgba(109, 161, 135, 0.20)", "rgba(60, 99, 80, 0.36)"],
+        ["rgba(46, 91, 76, 0.16)", "rgba(46, 91, 76, 0.35)"],
+        ["rgba(182, 134, 86, 0.18)", "rgba(122, 93, 68, 0.34)"]
+      ]
+    },
+    br_makassar: {
+      id: "br_makassar",
+      themeName: "Maritim Matahari & Bahari",
+      cityTag: "Makassar • Regional Timur",
+      accentDecor: "maritime_mks",
+      signBg: "#125E6D", signBgUp: "#0D4552", signBorder: "#F0C978", signBorderUp: "#FFE099", signText: "#F2FBFC",
+      bgMorning: ["#1B415A", "#11283B"], bgDay: ["#194C64", "#102F42"], bgLate: ["#383047", "#1C1B2D"],
+      skyMorning: ["#75CBE6", "#EAF8FD"], skyDay: ["#5DBCE0", "#E0F5FB"], skyGolden: ["#F0A658", "#FDE2B0"],
+      slabLeft: "#112F3B", slabRight: "#1B4657", slabAccent: "rgba(240, 201, 120, 0.48)",
+      wallNorth: "#EDE6D5", wallSouth: "#E3DAC3", wallTrimNorth: "#125E6D", wallTrimSouth: "#0E4854", baseboard: "#8C6839",
+      deskTop: "#E3C594", deskLeft: "#B9945E", deskRight: "#9A7744",
+      chairFabric: "#226F82", chairErgo: "#0E4854",
+      sofaTop: "#4998A6", sofaLeft: "#337885", sofaRight: "#255D67",
+      glassTint: "rgba(130, 212, 226, 0.38)", monitorGlow: "#B9F0F6",
+      floors: {
+        carpet_navy: ["#1D5668", "#184958"], wood_warm: ["#DEC08E", "#D4B37F"],
+        cream_tile: ["#F9F4E8", "#F0E9D8"], sage_carpet: ["#A5CDD1", "#96C1C6"],
+        hallway: ["#E4EAEC", "#D8E1E4"], cream_wood: ["#F4EAD6", "#EBDDC3"],
+        pantry_tile: ["#F5F5EE", "#DCECEE"], sage_lounge: ["#B9D7D8", "#AACBCD"],
+        marble_cream: ["#FCF8EE", "#F3EDE0"], expansion_zone: ["#CCD6DA", "#C2CCD1"],
+        expansion_unlocked: ["#EFE4CC", "#E5D8BC"]
+      },
+      rugs: [
+        ["rgba(18, 94, 109, 0.36)", "rgba(240, 201, 120, 0.68)"],
+        ["rgba(212, 168, 87, 0.18)", "rgba(154, 119, 68, 0.38)"],
+        ["rgba(18, 94, 109, 0.18)", "rgba(18, 94, 109, 0.38)"],
+        ["rgba(73, 152, 166, 0.20)", "rgba(37, 93, 103, 0.36)"]
+      ]
+    },
+    sub_logistik: {
+      id: "sub_logistik",
+      themeName: "Pusat Kendali Industrial",
+      cityTag: "Balikpapan • Logistik",
+      accentDecor: "industrial_bpn",
+      signBg: "#2B313B", signBgUp: "#1F242C", signBorder: "#F0A83C", signBorderUp: "#FFC25C", signText: "#FFF4E0",
+      bgMorning: ["#252B36", "#161A22"], bgDay: ["#2B323E", "#181D26"], bgLate: ["#2C2526", "#181416"],
+      skyMorning: ["#9BB0C2", "#E4ECF2"], skyDay: ["#8CA3B8", "#DDE6EE"], skyGolden: ["#D99252", "#F5D2A9"],
+      slabLeft: "#1B1E24", slabRight: "#2B3038", slabAccent: "rgba(240, 168, 60, 0.65)",
+      wallNorth: "#D9DCE0", wallSouth: "#CBCFD4", wallTrimNorth: "#2E3540", wallTrimSouth: "#232830", baseboard: "#D48C28",
+      deskTop: "#C9AD88", deskLeft: "#8A7152", deskRight: "#6E583E",
+      chairFabric: "#404856", chairErgo: "#D48C28",
+      sofaTop: "#5C6472", sofaLeft: "#444B56", sofaRight: "#333842",
+      glassTint: "rgba(176, 198, 214, 0.34)", monitorGlow: "#FFE2A8",
+      floors: {
+        carpet_navy: ["#39404C", "#313842"], wood_warm: ["#CBB18D", "#BEA27D"],
+        cream_tile: ["#E8EAED", "#DEE1E6"], sage_carpet: ["#B8B09E", "#ACA38F"],
+        hallway: ["#D4D8DD", "#CACFD6"], cream_wood: ["#E4DFD5", "#DAD4C8"],
+        pantry_tile: ["#ECEAE4", "#DFE2E6"], sage_lounge: ["#C7C4BC", "#BCB9B0"],
+        marble_cream: ["#F0F1F3", "#E5E7EB"], expansion_zone: ["#C0C6CE", "#B6BCC5"],
+        expansion_unlocked: ["#DED8CD", "#D4CDC0"]
+      },
+      rugs: [
+        ["rgba(46, 53, 64, 0.42)", "rgba(240, 168, 60, 0.72)"],
+        ["rgba(212, 140, 40, 0.14)", "rgba(140, 92, 24, 0.35)"],
+        ["rgba(64, 72, 86, 0.18)", "rgba(240, 168, 60, 0.40)"],
+        ["rgba(92, 100, 114, 0.22)", "rgba(51, 56, 66, 0.38)"]
+      ]
+    },
+    sub_digital: {
+      id: "sub_digital",
+      themeName: "Tech Startup Loft",
+      cityTag: "Jakarta • Teknologi & SaaS",
+      accentDecor: "tech_jkt",
+      signBg: "#1E2942", signBgUp: "#131C31", signBorder: "#4FD1C5", signBorderUp: "#7CECE2", signText: "#E6FFFD",
+      bgMorning: ["#162238", "#0E1626"], bgDay: ["#17253F", "#0E1729"], bgLate: ["#1D1A36", "#100E22"],
+      skyMorning: ["#6F9EDB", "#DCEBFA"], skyDay: ["#5F91D4", "#D8E8FA"], skyGolden: ["#A97DC4", "#F2CFA9"],
+      slabLeft: "#0F172A", slabRight: "#1E293B", slabAccent: "rgba(79, 209, 197, 0.65)",
+      wallNorth: "#CFD7E6", wallSouth: "#BEC8DC", wallTrimNorth: "#1E293B", wallTrimSouth: "#151E2E", baseboard: "#2D7B82",
+      deskTop: "#CBD5E1", deskLeft: "#7D8CA1", deskRight: "#5C6B80",
+      chairFabric: "#2B3F5E", chairErgo: "#0EA5A4",
+      sofaTop: "#4B6488", sofaLeft: "#364A66", sofaRight: "#26354B",
+      glassTint: "rgba(110, 224, 228, 0.30)", monitorGlow: "#89F2EB",
+      floors: {
+        carpet_navy: ["#24344F", "#1E2C44"], wood_warm: ["#B8A38F", "#AB9580"],
+        cream_tile: ["#E4EBF5", "#DAE3F0"], sage_carpet: ["#8FAAB8", "#809DAD"],
+        hallway: ["#D4DCE8", "#C8D2E2"], cream_wood: ["#E3E7F0", "#D8DDEA"],
+        pantry_tile: ["#E8EEF5", "#D1E4EA"], sage_lounge: ["#B4C4D8", "#A7B9CF"],
+        marble_cream: ["#EEF2F8", "#E4EAF3"], expansion_zone: ["#C1CBD9", "#B5C0D0"],
+        expansion_unlocked: ["#DCE3EE", "#D2DAE8"]
+      },
+      rugs: [
+        ["rgba(30, 41, 66, 0.44)", "rgba(79, 209, 197, 0.72)"],
+        ["rgba(79, 209, 197, 0.14)", "rgba(45, 123, 130, 0.40)"],
+        ["rgba(30, 41, 66, 0.22)", "rgba(79, 209, 197, 0.46)"],
+        ["rgba(75, 100, 136, 0.22)", "rgba(79, 209, 197, 0.42)"]
+      ]
+    }
+  },
 
   // 10 Mandatory Architectural Rooms + Central Corridor
   ROOMS: [

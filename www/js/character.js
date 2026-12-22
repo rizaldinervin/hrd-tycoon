@@ -189,6 +189,8 @@ HRD.Character = (function () {
       speechTimer: 0,
       aiCooldown: 8,
       onLeave: false,
+      commuteState: "in_office",
+      arrivalDelay: 0,
       relationships: {},
       history: ["Pendiri & Direktur Utama perusahaan"]
     };
@@ -238,6 +240,8 @@ HRD.Character = (function () {
       speechTimer: 0,
       aiCooldown: 12,
       onLeave: false,
+      commuteState: "in_office",
+      arrivalDelay: 0,
       relationships: {},
       history: ["Ditunjuk memimpin transformasi Departemen HRD"]
     };
@@ -277,8 +281,11 @@ HRD.Character = (function () {
       warnings: 0,
       trainedCount: 0,
       leaveRequested: false,
+      pendingLeave: false,
       onLeave: false,
       leaveDaysLeft: 0,
+      commuteState: "in_office",
+      arrivalDelay: 0,
       workstationId: workstationId,
       appearance: (custom && custom.appearance) || generateAppearance(gender, "employee", seedIndex || uidCounter),
       x: ws ? ws.seatX : HRD.CONFIG.SPOTS.entrance.x,
@@ -380,6 +387,8 @@ HRD.Character = (function () {
       speech: null,
       speechTimer: 0,
       leaving: false,
+      commuteState: "in_office",
+      arrivalDelay: 0,
       // Interview session state
       interviewed: false,
       askedQuestions: [],
@@ -395,6 +404,94 @@ HRD.Character = (function () {
   // EXCLUSIVE POSE STATE MACHINE — Single Source of Truth!
   // Strict priority ensures NO duplicate sprites or conflicting poses ever.
   // =========================================================================
+    function createBranchTeam(branchObj) {
+    const bid = branchObj.id;
+    const presetMap = {
+      br_surabaya: ["preset_jenderal", "preset_kang_kacamata", "preset_gadget", "preset_mabar", "preset_santai", "preset_vlog", "preset_komedian"],
+      br_bandung: ["preset_hijab", "preset_review", "preset_cozygame", "preset_musisi", "preset_diva", "preset_misteri", "preset_sultan"],
+      br_makassar: ["preset_menteri", "preset_sultan", "preset_solo", "preset_kombo", "preset_proplayer", "preset_vlog", "preset_santai", "preset_wali"],
+      sub_logistik: ["preset_podcast", "preset_jenderal", "preset_dosen", "preset_menteri", "preset_wali", "preset_solo", "preset_kang_kacamata", "preset_gadget", "preset_komedian", "preset_mabar"],
+      sub_digital: ["preset_proplayer", "preset_gadget", "preset_bendahara", "preset_cozygame", "preset_misteri", "preset_kombo", "preset_hijab", "preset_review", "preset_musisi", "preset_parlemen", "preset_dosen", "preset_mabar"]
+    };
+    const roleMap = {
+      br_surabaya: "staff_ops",
+      br_bandung: "marketing_spec",
+      br_makassar: "staff_ops",
+      sub_logistik: "staff_ops",
+      sub_digital: "it_support"
+    };
+    const pList = presetMap[bid] || ["preset_dosen", "preset_gadget", "preset_review", "preset_mabar"];
+    const leadApp = applyPresetToAppearance(pList[0], { heightScale: 1.02 });
+    const hrLeadChar = {
+      id: bid + "_lead",
+      kind: "branch_lead",
+      branchId: bid,
+      name: branchObj.hrLead || ("Lead " + branchObj.city),
+      age: 31,
+      roleId: "hr_manager",
+      roleTitle: "HR Lead " + branchObj.city,
+      dept: branchObj.sector,
+      personality: { id: "kolaboratif", name: "Sigap & Komunikatif", prodMod: 4, moodDecay: 0.7, socialMod: 10 },
+      skill: 80, experience: 5, level: 3, salary: 0,
+      mood: branchObj.morale || 76, energy: 90, loyalty: 92, productivity: branchObj.productivity || 74,
+      honest: true,
+      appearance: leadApp,
+      x: HRD.CONFIG.SPOTS.hrDesk.seatX,
+      y: HRD.CONFIG.SPOTS.hrDesk.seatY,
+      facing: HRD.CONFIG.SPOTS.hrDesk.facing,
+      path: [], speed: 2.6, activity: "working", workSubPose: "typing", pose: "typing",
+      poseTimer: 5, animPhase: Math.random() * 10,
+      inInterview: false, dramaPose: null, dramaTimer: 0, celebrateTimer: 0,
+      speech: null, speechTimer: 0, aiCooldown: 10, onLeave: false,
+      commuteState: "in_office", arrivalDelay: 0,
+      relationships: {}, history: ["Memimpin operasional SDM " + branchObj.name]
+    };
+
+    const maxDesks = HRD.CONFIG.WORKSTATIONS.filter(function (w) { return w.minStage <= (branchObj.targetHeadcount > 6 ? 3 : 2); });
+    const staff = [];
+    const targetCount = Math.max(1, branchObj.headcount || 4);
+    for (let i = 0; i < targetCount; i++) {
+      const ws = maxDesks[i % maxDesks.length];
+      const pid = pList[(i + 1) % pList.length];
+      const app = applyPresetToAppearance(pid, { heightScale: 0.95 + (i % 4) * 0.025 });
+      const emp = createEmployeeFromRole(roleMap[bid] || "staff_ops", ws.id, i + 10, {
+        id: bid + "_staff_" + (i + 1),
+        gender: app.gender,
+        appearance: app,
+        mood: branchObj.morale || 76,
+        energy: 82 + (i % 15),
+        skill: 65 + (i % 18),
+        history: ["Bertugas di " + branchObj.name + " (" + branchObj.city + ")"]
+      });
+      emp.kind = "branch_staff";
+      emp.branchId = bid;
+      emp.commuteState = "in_office";
+      emp.arrivalDelay = 0;
+      staff.push(emp);
+    }
+    return { hrLeadChar: hrLeadChar, staff: staff };
+  }
+
+  function createSingleBranchStaff(branchObj, indexNum, wsId) {
+    const bid = branchObj.id;
+    const presets = HRD.DATA.FACE_PRESETS || [];
+    const pr = presets.length > 0 ? presets[(indexNum * 3 + 5) % presets.length] : null;
+    const app = pr ? applyPresetToAppearance(pr.id, { heightScale: 0.97 + Math.random() * 0.07 }) : generateAppearance(null, "employee", indexNum + 20);
+    const emp = createEmployeeFromRole(bid === "br_bandung" ? "marketing_spec" : (bid === "sub_digital" ? "it_support" : "staff_ops"), wsId, indexNum + 30, {
+      id: bid + "_staff_" + Date.now().toString(36) + "_" + indexNum,
+      gender: app.gender,
+      appearance: app,
+      mood: Math.max(75, branchObj.morale || 76),
+      energy: 95,
+      history: ["Direkrut untuk " + branchObj.name + " (" + branchObj.city + ")"]
+    });
+    emp.kind = "branch_staff";
+    emp.branchId = bid;
+    emp.commuteState = "in_office";
+    emp.arrivalDelay = 0;
+    return emp;
+  }
+
   function resolveExclusivePose(char) {
     // 1. Active drama reaction (highest priority)
     if (char.dramaPose && char.dramaTimer > 0) {
@@ -459,6 +556,11 @@ HRD.Character = (function () {
   }
 
   function updateMovementAndPose(char, dt, speedMul) {
+    if (char.commuteState === "away") return;
+    if (char.commuteState === "waiting_door") {
+      char.arrivalDelay = (char.arrivalDelay || 0) - dt * Math.max(0.7, speedMul);
+      return;
+    }
     const effDt = dt * Math.max(0.5, speedMul);
     char.animPhase += effDt * (char.pose === "walking" ? 7.5 : 3.2);
 
@@ -523,7 +625,9 @@ HRD.Character = (function () {
 
   // Autonomous office life AI for employees, director, and HR manager
   function tickAutonomousAI(char, state, dt) {
-    if (char.onLeave || char.inInterview || (char.path && char.path.length > 0)) return;
+    if (char.onLeave || char.pendingLeave || char.inInterview || (char.path && char.path.length > 0)) return;
+    if (char.commuteState && char.commuteState !== "in_office") return;
+    if (state.dayPhase === "closing" || state.dayPhase === "arriving") return;
     if (char.dramaTimer > 0) return;
 
     char.aiCooldown -= dt;
@@ -548,7 +652,7 @@ HRD.Character = (function () {
     }
 
     // HR Manager routine (when not interviewing)
-    if (char.kind === "hr_manager") {
+    if (char.kind === "hr_manager" || char.kind === "branch_lead") {
       char.aiCooldown = randInt(18, 28);
       if (char.activity !== "working") {
         const hd = HRD.CONFIG.SPOTS.hrDesk;
@@ -564,7 +668,7 @@ HRD.Character = (function () {
     }
 
     // Regular Employees AI driven by Energy, Mood, and Work Schedule
-    if (char.kind === "employee") {
+    if (char.kind === "employee" || char.kind === "branch_staff") {
       char.aiCooldown = randInt(9, 16);
 
       // 1. Very low energy -> go to Rest Area
@@ -616,6 +720,8 @@ HRD.Character = (function () {
     createSpecialCharacters: createSpecialCharacters,
     createEmployeeFromRole: createEmployeeFromRole,
     createCandidate: createCandidate,
+    createBranchTeam: createBranchTeam,
+    createSingleBranchStaff: createSingleBranchStaff,
     resolveExclusivePose: resolveExclusivePose,
     moveTo: moveTo,
     say: say,

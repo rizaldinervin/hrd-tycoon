@@ -337,27 +337,143 @@ HRD.Renderer = (function () {
     return { topCenter: { x: (pN.x + pS.x) * 0.5, y: (pN.y + pS.y) * 0.5 - heightPx }, pN: pN, pE: pE, pS: pS, pW: pW };
   }
 
-  function getFloorColor(floorType, gx, gy, stage) {
-    const checker = (gx + gy) % 2 === 0;
-    switch (floorType) {
-      case "carpet_navy": return checker ? "#324970" : "#2C4164";
-      case "wood_warm": return checker ? "#D7BA92" : "#CEAE83";
-      case "cream_tile": return checker ? "#F4EEE3" : "#ECE4D6";
-      case "sage_carpet": return checker ? "#A8C2AD" : "#9DB9A2";
-      case "hallway": return checker ? "#DFE4EA" : "#D6DCE3";
-      case "cream_wood": return checker ? "#EFE6D6" : "#E7DCC9";
-      case "pantry_tile": return checker ? "#F3F0EA" : "#DFECEA";
-      case "sage_lounge": return checker ? "#BFD2C2" : "#B4C9B8";
-      case "marble_cream": return checker ? "#FAF6EE" : "#F0EAE0";
-      case "expansion_zone":
-        if (stage >= 2) return checker ? "#ECE2D2" : "#E4D8C4";
-        return checker ? "#CFD6DD" : "#C5CDD5";
-      default: return "#EAE1D1";
+  function getTheme(state) {
+    if (HRD.Systems && HRD.Systems.getViewTheme) {
+      return HRD.Systems.getViewTheme();
     }
+    return HRD.CONFIG.BRANCH_THEMES.hq;
+  }
+
+  function getFloorColor(floorType, gx, gy, stage, theme) {
+    const t = theme || HRD.CONFIG.BRANCH_THEMES.hq;
+    const fMap = t.floors || HRD.CONFIG.BRANCH_THEMES.hq.floors;
+    const pair = (floorType === "expansion_zone" && stage >= 2) ? fMap.expansion_unlocked : (fMap[floorType] || ["#EAE1D1", "#E2D7C5"]);
+    return ((gx + gy) % 2 === 0) ? pair[0] : pair[1];
+  }
+
+  function drawReceptionEntranceDoor(state, theme) {
+    const p1 = gridToIso(1.45, 17.5, 0);
+    const p2 = gridToIso(2.55, 17.5, 0);
+    const pMat = gridToIso(2.0, 17.1, 1);
+    const isClosing = state.dayPhase === "closing";
+    const isArriving = state.dayPhase === "arriving";
+    const doorH = 26;
+
+    ctx.save();
+    // Welcome floor mat inside Reception leading to front door
+    const mN = gridToIso(1.5, 16.65, 1);
+    const mE = gridToIso(2.5, 16.65, 1);
+    const mS = gridToIso(2.5, 17.44, 1);
+    const mW = gridToIso(1.5, 17.44, 1);
+    ctx.beginPath();
+    ctx.moveTo(mN.x, mN.y); ctx.lineTo(mE.x, mE.y); ctx.lineTo(mS.x, mS.y); ctx.lineTo(mW.x, mW.y);
+    ctx.closePath();
+    ctx.fillStyle = isClosing ? "#7A3B2E" : (theme.signBg || "#1B2A4A");
+    ctx.fill();
+    ctx.strokeStyle = "#E4B963";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Cutaway glass double door frame at entrance (2, 17)
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
+    ctx.lineTo(p2.x, p2.y - doorH); ctx.lineTo(p1.x, p1.y - doorH);
+    ctx.closePath();
+    ctx.fillStyle = isClosing ? "rgba(255, 198, 128, 0.24)" : "rgba(155, 224, 232, 0.24)";
+    ctx.fill();
+    ctx.strokeStyle = "#162034";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    const mx = (p1.x + p2.x) * 0.5, my = (p1.y + p2.y) * 0.5;
+    ctx.strokeStyle = "#162034";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(mx, my); ctx.lineTo(mx, my - doorH);
+    ctx.stroke();
+    ctx.fillStyle = "#E4B963";
+    ctx.fillRect(mx - 5.5, my - 15, 2.8, 6.2);
+    ctx.fillRect(mx + 2.7, my - 15, 2.8, 6.2);
+
+    // Status plaque floating cleanly beneath doorway edge
+    const lbl = isClosing ? "PULANG 17:00" : (isArriving ? "PAGI • BUKA" : "PINTU UTAMA");
+    const statusCol = isClosing ? "#E07A5F" : "#5EC17E";
+    ctx.font = "800 8.5px Segoe UI, sans-serif";
+    const tw = ctx.measureText(lbl).width + 18;
+    ctx.fillStyle = "rgba(18, 28, 48, 0.92)";
+    ctx.beginPath();
+    ctx.roundRect(mx - tw * 0.5, my + 8, tw, 15, 5);
+    ctx.fill();
+    ctx.strokeStyle = statusCol;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = statusCol;
+    ctx.beginPath(); ctx.arc(mx - tw * 0.5 + 7, my + 15.5, 2.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(lbl, mx - tw * 0.5 + 12, my + 15.5);
+
+    ctx.fillStyle = "rgba(246, 241, 231, 0.78)";
+    ctx.font = "700 7.5px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(isClosing ? "▼ KELUAR" : "▲ MASUK", pMat.x, pMat.y - 2);
+    ctx.restore();
+  }
+
+  function drawBranchAccentDecor(theme, wallH) {
+    const dec = theme.accentDecor;
+    if (!dec || dec === "classic_hq") return;
+
+    const pm = gridToIso(16.2, -0.45, wallH * 0.54);
+    ctx.save();
+    if (dec === "coastal_sby") {
+      ctx.translate(pm.x, pm.y); ctx.transform(1, 0.5, 0, 1, 0, 0);
+      ctx.fillStyle = "#2F5070"; ctx.strokeStyle = "#E6B478"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(-22, -13, 44, 24, 3); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#9CD9E8"; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(-14, 2); ctx.quadraticCurveTo(0, -8, 15, 0); ctx.stroke();
+      ctx.fillStyle = "#F6C978";
+      ctx.beginPath(); ctx.arc(-14, 2, 2.3, 0, Math.PI * 2); ctx.arc(15, 0, 2.3, 0, Math.PI * 2); ctx.fill();
+    } else if (dec === "botanical_bdg") {
+      ctx.translate(pm.x, pm.y); ctx.transform(1, 0.5, 0, 1, 0, 0);
+      ctx.fillStyle = "#F6F2E9"; ctx.strokeStyle = "#7A5D44"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(-22, -14, 44, 25, 3); ctx.fill(); ctx.stroke();
+      const notes = [[-16, -9, "#F7DC6F"], [-6, -9, "#A3E4D7"], [4, -9, "#F5B7B1"], [-14, 1, "#AED6F1"], [-4, 1, "#FAD7A0"], [6, 1, "#D2B4DE"]];
+      notes.forEach(function (n) { ctx.fillStyle = n[2]; ctx.fillRect(n[0], n[1], 7.5, 7); });
+    } else if (dec === "maritime_mks") {
+      ctx.translate(pm.x, pm.y);
+      ctx.fillStyle = "#125E6D"; ctx.strokeStyle = "#F0C978"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#F0C978";
+      ctx.beginPath();
+      ctx.moveTo(0, -10); ctx.lineTo(3, 0); ctx.lineTo(0, 10); ctx.lineTo(-3, 0); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-10, 0); ctx.lineTo(0, 3); ctx.lineTo(10, 0); ctx.lineTo(0, -3); ctx.closePath(); ctx.fill();
+    } else if (dec === "industrial_bpn") {
+      ctx.translate(pm.x, pm.y); ctx.transform(1, 0.5, 0, 1, 0, 0);
+      ctx.fillStyle = "#1B2028"; ctx.strokeStyle = "#F0A83C"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(-24, -14, 48, 25, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#F0A83C";
+      for (let i = -18; i < 18; i += 9) ctx.fillRect(i, 4, 5, 4);
+      ctx.strokeStyle = "#6CD3B8"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-16, -2); ctx.lineTo(-4, -9); ctx.lineTo(8, -4); ctx.lineTo(17, -10); ctx.stroke();
+    } else if (dec === "tech_jkt") {
+      ctx.translate(pm.x, pm.y); ctx.transform(1, 0.5, 0, 1, 0, 0);
+      ctx.fillStyle = "#0F172A"; ctx.strokeStyle = "#4FD1C5"; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(-24, -14, 48, 25, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#4FD1C5"; ctx.fillRect(-17, -3, 6, 9);
+      ctx.fillStyle = "#38BDF8"; ctx.fillRect(-7, -8, 6, 14);
+      ctx.fillStyle = "#A78BFA"; ctx.fillRect(3, -11, 6, 17);
+      ctx.fillStyle = "#6EE7B7"; ctx.fillRect(13, -6, 6, 12);
+    }
+    ctx.restore();
   }
 
   function drawFloorAndWalls(state) {
-    const stage = state.stage || 1;
+    const activeBr = (HRD.Systems && HRD.Systems.getActiveBranch) ? HRD.Systems.getActiveBranch() : null;
+    const theme = getTheme(state);
+    const stage = activeBr ? Math.max(2, activeBr.targetHeadcount > 6 ? 3 : 2) : (state.stage || 1);
     const cols = HRD.CONFIG.GRID_COLS;
     const rows = HRD.CONFIG.GRID_ROWS;
     const hour = (state.timeMinutes || 480) / 60;
@@ -388,7 +504,7 @@ HRD.Renderer = (function () {
     ctx.lineTo(pBot.x, pBot.y + slabH);
     ctx.lineTo(pLeft.x, pLeft.y + slabH);
     ctx.closePath();
-    ctx.fillStyle = "#142038";
+    ctx.fillStyle = theme.slabLeft;
     ctx.fill();
 
     ctx.beginPath();
@@ -397,10 +513,10 @@ HRD.Renderer = (function () {
     ctx.lineTo(pRight.x, pRight.y + slabH);
     ctx.lineTo(pBot.x, pBot.y + slabH);
     ctx.closePath();
-    ctx.fillStyle = "#1E3052";
+    ctx.fillStyle = theme.slabRight;
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(212, 168, 87, 0.35)";
+    ctx.strokeStyle = theme.slabAccent;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(pLeft.x, pLeft.y + 4);
@@ -412,18 +528,18 @@ HRD.Renderer = (function () {
       const fType = (rm.floor === "expansion_zone" && stage >= 2) ? "expansion_unlocked" : rm.floor;
       for (let y = rm.y; y < rm.y + rm.h; y++) {
         for (let x = rm.x; x < rm.x + rm.w; x++) {
-          const fill = getFloorColor(rm.floor, x, y, stage);
+          const fill = getFloorColor(rm.floor, x, y, stage, theme);
           const stroke = rm.floor === "expansion_zone" && stage < 2 ? "rgba(27,42,74,0.14)" : "rgba(27,42,74,0.05)";
           drawIsoTile(x, y, fill, stroke, fType);
         }
       }
     });
 
-    // Area Rugs
-    drawIsoRug(1, 1, 4, 4, "rgba(27, 42, 74, 0.42)", "rgba(212, 168, 87, 0.55)");
-    drawIsoRug(7, 1, 5, 4, "rgba(182, 134, 86, 0.16)", "rgba(140, 98, 57, 0.30)");
-    drawIsoRug(19, 1, 4, 4, "rgba(47, 111, 115, 0.16)", "rgba(47, 111, 115, 0.32)");
-    drawIsoRug(13, 13, 4, 4, hasLoungeUp ? "rgba(47, 111, 115, 0.25)" : "rgba(125, 155, 132, 0.20)", hasLoungeUp ? "rgba(212, 168, 87, 0.48)" : "rgba(87, 115, 93, 0.30)");
+    // Area Rugs (Themed per city/branch)
+    drawIsoRug(1, 1, 4, 4, theme.rugs[0][0], theme.rugs[0][1]);
+    drawIsoRug(7, 1, 5, 4, theme.rugs[1][0], theme.rugs[1][1]);
+    drawIsoRug(19, 1, 4, 4, theme.rugs[2][0], theme.rugs[2][1]);
+    drawIsoRug(13, 13, 4, 4, hasLoungeUp ? "rgba(47, 111, 115, 0.25)" : theme.rugs[3][0], hasLoungeUp ? "rgba(212, 168, 87, 0.48)" : theme.rugs[3][1]);
     if (hasLobbyUp) {
       drawIsoRug(1, 14, 4, 3, "rgba(27, 42, 74, 0.14)", "rgba(212, 168, 87, 0.72)");
     }
@@ -477,26 +593,27 @@ HRD.Renderer = (function () {
     }
 
     const wallH = 66;
-    drawBackWallSegment(-0.5, -0.5, cols - 0.5, -0.5, wallH, "#DFD7C8", "#24395E", true);
-    drawBackWallSegment(-0.5, -0.5, -0.5, rows - 0.5, wallH, "#D3CABB", "#1B2A4A", false);
+    drawBackWallSegment(-0.5, -0.5, cols - 0.5, -0.5, wallH, theme.wallNorth, theme.wallTrimNorth, true, theme.baseboard);
+    drawBackWallSegment(-0.5, -0.5, -0.5, rows - 0.5, wallH, theme.wallSouth, theme.wallTrimSouth, false, theme.baseboard);
 
     [2, 8, 15, 20.5].forEach(function (wx) {
-      drawWallWindow(wx, -0.5, true, wallH, hour);
+      drawWallWindow(wx, -0.5, true, wallH, hour, theme);
       drawWindowSunbeam(wx, 0.2, true, hour);
     });
     [2.5, 9.5, 15].forEach(function (wy) {
-      drawWallWindow(-0.5, wy, false, wallH, hour);
+      drawWallWindow(-0.5, wy, false, wallH, hour, theme);
       drawWindowSunbeam(0.2, wy, false, hour);
     });
 
     drawLiveWallClock(11.3, -0.45, wallH, state.timeMinutes || 480);
-    drawCompanyWallSignage(-0.45, 14.8, wallH, state.companyName || "PT Nusantara Karya", hasLobbyUp);
+    drawCompanyWallSignage(-0.45, 14.8, wallH, activeBr ? activeBr.name : (state.companyName || "PT Nusantara Karya"), hasLobbyUp || !!activeBr, theme);
     drawDirectorWallDecor(4.3, -0.45, wallH, (state.completedMissions || []).length);
     if (hasHrisUp) {
       drawHRISWallScreen(19.2, -0.45, wallH, state);
     }
 
-    drawInteriorPartitions(stage);
+    drawBranchAccentDecor(theme, wallH);
+    drawInteriorPartitions(stage, theme);
 
     HRD.CONFIG.ROOMS.forEach(function (rm) {
       if (rm.hiddenNav) return;
@@ -519,6 +636,8 @@ HRD.Renderer = (function () {
       ctx.fillText(rm.name.toUpperCase(), pos.x, pos.y - 0.5);
       ctx.restore();
     });
+
+    drawReceptionEntranceDoor(state, theme);
   }
 
   function drawWallFloorAO(x1, y1, x2, y2, depthTiles, isNorth) {
@@ -539,7 +658,7 @@ HRD.Renderer = (function () {
     ctx.fill();
   }
 
-  function drawBackWallSegment(x1, y1, x2, y2, wallH, fillCol, trimCol, isNorth) {
+  function drawBackWallSegment(x1, y1, x2, y2, wallH, fillCol, trimCol, isNorth, baseboardCol) {
     const a = gridToIso(x1, y1, 0);
     const b = gridToIso(x2, y2, 0);
     const wg = ctx.createLinearGradient(a.x, a.y - wallH, a.x, a.y);
@@ -567,7 +686,7 @@ HRD.Renderer = (function () {
     ctx.lineTo(b.x, b.y - 8);
     ctx.lineTo(a.x, a.y - 8);
     ctx.closePath();
-    ctx.fillStyle = "#8C6239";
+    ctx.fillStyle = baseboardCol || "#8C6239";
     ctx.fill();
 
     const dx = isNorth ? -5 : 5;
@@ -591,14 +710,15 @@ HRD.Renderer = (function () {
     ctx.fill();
   }
 
-  function drawWallWindow(gx, gy, isNorth, wallH, hour) {
+  function drawWallWindow(gx, gy, isNorth, wallH, hour, theme) {
     const p1 = isNorth ? gridToIso(gx - 0.95, gy, 18) : gridToIso(gx, gy - 0.95, 18);
     const p2 = isNorth ? gridToIso(gx + 0.95, gy, 18) : gridToIso(gx, gy + 0.95, 18);
     const wh = wallH - 28;
     const isMorning = hour < 10.5;
     const isGolden = hour >= 15.5;
-    const skyTop = isGolden ? "#E8A96B" : (isMorning ? "#92C5DF" : "#89C2E0");
-    const skyBot = isGolden ? "#FCE3B6" : (isMorning ? "#E8F4F8" : "#E4F3FA");
+    const skyPair = isGolden ? theme.skyGolden : (isMorning ? theme.skyMorning : theme.skyDay);
+    const skyTop = skyPair[0];
+    const skyBot = skyPair[1];
 
     ctx.save();
     ctx.beginPath();
@@ -705,7 +825,7 @@ HRD.Renderer = (function () {
     ctx.restore();
   }
 
-  function drawCompanyWallSignage(gx, gy, wallH, companyName, upgraded) {
+  function drawCompanyWallSignage(gx, gy, wallH, companyName, upgraded, theme) {
     const p = gridToIso(gx, gy, wallH * 0.55);
     const label = (companyName || "PT NUSANTARA").slice(0, 18).toUpperCase();
     ctx.save();
@@ -718,8 +838,9 @@ HRD.Renderer = (function () {
       ctx.shadowColor = "rgba(212, 168, 87, 0.55)";
       ctx.shadowBlur = 10;
     }
-    ctx.fillStyle = upgraded ? "#1B2A4A" : "#283D66";
-    ctx.strokeStyle = upgraded ? "#E4B963" : "#B68656";
+    const thm = theme || HRD.CONFIG.BRANCH_THEMES.hq;
+    ctx.fillStyle = upgraded ? thm.signBgUp : thm.signBg;
+    ctx.strokeStyle = upgraded ? thm.signBorderUp : thm.signBorder;
     ctx.lineWidth = upgraded ? 1.8 : 1.2;
     ctx.beginPath();
     ctx.roundRect(-w * 0.5, -11, w, 21, 4);
@@ -727,7 +848,7 @@ HRD.Renderer = (function () {
     ctx.stroke();
 
     ctx.shadowBlur = 0;
-    ctx.fillStyle = upgraded ? "#F8E3AE" : "#F6F1E7";
+    ctx.fillStyle = thm.signText || (upgraded ? "#F8E3AE" : "#F6F1E7");
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(label, 0, -0.5);
@@ -795,7 +916,7 @@ HRD.Renderer = (function () {
     ctx.restore();
   }
 
-  function drawInteriorPartitions(stage) {
+  function drawInteriorPartitions(stage, theme) {
     const pH = 26;
     const doorLookup = new Set();
     HRD.CONFIG.DOORS.forEach(function (d) {
@@ -817,7 +938,7 @@ HRD.Renderer = (function () {
             const b = gridToIso(x + 0.5, y + 0.5, 0);
             if (!isDoor) {
               const glass = rHere === "interview" || rHere === "meeting" || rSouth === "interview";
-              drawLowPartition(a, b, pH, glass);
+              drawLowPartition(a, b, pH, glass, theme);
             } else {
               drawDoorwayFrame(a, b, pH);
             }
@@ -831,7 +952,7 @@ HRD.Renderer = (function () {
             const b = gridToIso(x + 0.5, y + 0.5, 0);
             if (!isDoor) {
               const glass = rHere === "interview" || rEast === "interview" || (rEast === "expansion" && stage >= 2);
-              drawLowPartition(a, b, pH, glass);
+              drawLowPartition(a, b, pH, glass, theme);
             } else {
               drawDoorwayFrame(a, b, pH);
             }
@@ -841,7 +962,7 @@ HRD.Renderer = (function () {
     }
   }
 
-  function drawLowPartition(a, b, h, isGlass) {
+  function drawLowPartition(a, b, h, isGlass, theme) {
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
@@ -850,7 +971,7 @@ HRD.Renderer = (function () {
     ctx.closePath();
 
     if (isGlass) {
-      ctx.fillStyle = "rgba(164, 214, 224, 0.36)";
+      ctx.fillStyle = (theme && theme.glassTint) || "rgba(164, 214, 224, 0.36)";
       ctx.fill();
       ctx.strokeStyle = "rgba(255, 255, 255, 0.38)";
       ctx.lineWidth = 1.4;
@@ -902,7 +1023,8 @@ HRD.Renderer = (function () {
   }
 
   function drawWorkstation(ws, state, isOccupied, isLate) {
-    const desk = drawIsoBox(ws.deskX, ws.deskY, 1, 1, 19, "#DCBA8F", "#A97D50", "#8C633B", 0, true);
+    const theme = getTheme(state);
+    const desk = drawIsoBox(ws.deskX, ws.deskY, 1, 1, 19, theme.deskTop, theme.deskLeft, theme.deskRight, 0, true);
     const tc = desk.topCenter;
 
     ctx.save();
@@ -933,7 +1055,7 @@ HRD.Renderer = (function () {
       ctx.fill();
     }
 
-    ctx.fillStyle = isOccupied ? "#BCE9EB" : "#56677D";
+    ctx.fillStyle = isOccupied ? theme.monitorGlow : "#56677D";
     ctx.fillRect(tc.x - 10, tc.y - 17, 20, 10);
     if (isOccupied) {
       ctx.fillStyle = "#2F6F73";
@@ -960,7 +1082,7 @@ HRD.Renderer = (function () {
     ctx.restore();
 
     const hasErgo = state.upgrades && state.upgrades.indexOf("ergo_chairs") !== -1;
-    drawSwivelChair(ws.seatX, ws.seatY, hasErgo ? "#2F6F73" : "#445775", hasErgo);
+    drawSwivelChair(ws.seatX, ws.seatY, hasErgo ? theme.chairErgo : theme.chairFabric, hasErgo);
   }
 
   function drawSwivelChair(gx, gy, fabricColor, isErgo) {
@@ -1110,9 +1232,10 @@ HRD.Renderer = (function () {
       }
     } else if (t === "sofa_long" || t === "sofa_small" || t === "lounge_chair") {
       const isLoungeUp = state.upgrades && state.upgrades.indexOf("acoustic_lounge") !== -1;
-      const topC = isLoungeUp ? "#4A8A86" : "#80A087";
-      const leftC = isLoungeUp ? "#316764" : "#5F7E66";
-      const rightC = isLoungeUp ? "#24504E" : "#4A6651";
+      const _th = getTheme(state);
+      const topC = isLoungeUp ? "#4A8A86" : _th.sofaTop;
+      const leftC = isLoungeUp ? "#316764" : _th.sofaLeft;
+      const rightC = isLoungeUp ? "#24504E" : _th.sofaRight;
       const seat = drawIsoBox(f.x, f.y, f.w || 1, f.h || 1, 14, topC, leftC, rightC, 0, true);
       drawIsoBox(f.x, f.y, f.w || 1, 0.36, 22, shadeHex(topC, 6), leftC, rightC, 4, false);
       if (isLoungeUp) {
@@ -1233,7 +1356,7 @@ HRD.Renderer = (function () {
   }
 
   function drawCharacter(char, state, isSelected, isHovered) {
-    if (char.onLeave) return;
+    if (char.onLeave || char.commuteState === "away" || char.commuteState === "waiting_door") return;
     const p = gridToIso(char.x, char.y, 0);
     const app = char.appearance;
     const pose = char.pose || "idle";
@@ -1503,12 +1626,12 @@ HRD.Renderer = (function () {
       ctx.fillText("zZ", 12, -49 - ((timeSec * 8) % 6));
     }
 
-    if (isSelected || isHovered || char.kind === "director" || char.kind === "hr_manager" || char.kind === "candidate") {
+    if (isSelected || isHovered || char.kind === "director" || char.kind === "hr_manager" || char.kind === "branch_lead" || char.kind === "candidate") {
       const hrLv = (state.career && state.career.level) || 1;
       const hrLvObj = HRD.CONFIG.CAREER_LEVELS && HRD.CONFIG.CAREER_LEVELS[hrLv - 1];
       const label = char.kind === "hr_manager"
         ? (hrLv === 5 ? "★ DIREKTUR" : ((hrLvObj ? hrLvObj.shortTag : "HRD") + " • " + (char.name.length > 10 ? "Anda" : char.name.split(" ")[0])))
-        : (char.kind === "director" ? (hrLv === 5 ? "Komisaris" : "Direktur") : char.name.split(" ")[0]);
+        : (char.kind === "branch_lead" ? ("LEAD • " + char.name.split(" ")[0]) : (char.kind === "director" ? (hrLv === 5 ? "Komisaris" : "Direktur") : char.name.split(" ")[0]));
       ctx.font = "700 10px Segoe UI, sans-serif";
       const tw = ctx.measureText(label).width;
       const tagColor = char.kind === "director" ? "#1B2A4A" : (char.kind === "hr_manager" ? (hrLv === 5 ? "#9E7423" : "#2F6F73") : (char.kind === "candidate" ? "#8C6239" : "rgba(27,42,74,0.86)"));
@@ -1563,7 +1686,11 @@ HRD.Renderer = (function () {
   }
 
   function getCharacterActionBadge(char, state) {
-    if (state.activeDrama && (state.activeDrama.emp1Id === char.id || state.activeDrama.emp2Id === char.id)) {
+    const _abr = (HRD.Systems && HRD.Systems.getActiveBranch) ? HRD.Systems.getActiveBranch() : null;
+    if (_abr && _abr.activeIssue && char.kind === "branch_lead") {
+      return { type: "branch_issue", text: "! ISU CABANG", bg: "#C98A2E" };
+    }
+    if (!_abr && state.activeDrama && (state.activeDrama.emp1Id === char.id || state.activeDrama.emp2Id === char.id)) {
       return { type: "drama", text: "! DRAMA", bg: "#C54B4B" };
     }
     if (char.kind === "candidate" && !char.leaving && !char.inInterview) {
@@ -2515,17 +2642,13 @@ HRD.Renderer = (function () {
     const hour = (state.timeMinutes || 480) / 60;
     const isMorning = hour < 10.5;
     const isLate = hour >= 15.5;
+    const theme = getTheme(state);
+    const activeBr = (HRD.Systems && HRD.Systems.getActiveBranch) ? HRD.Systems.getActiveBranch() : null;
+    const isClosing = state.dayPhase === "closing";
+    const bgPair = (isLate || isClosing) ? theme.bgLate : (isMorning ? theme.bgMorning : theme.bgDay);
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-    if (isLate) {
-      bgGrad.addColorStop(0, "#242B46");
-      bgGrad.addColorStop(1, "#151D31");
-    } else if (isMorning) {
-      bgGrad.addColorStop(0, "#223A5C");
-      bgGrad.addColorStop(1, "#182840");
-    } else {
-      bgGrad.addColorStop(0, "#253D60");
-      bgGrad.addColorStop(1, "#18273E");
-    }
+    bgGrad.addColorStop(0, bgPair[0]);
+    bgGrad.addColorStop(1, bgPair[1]);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
@@ -2537,17 +2660,18 @@ HRD.Renderer = (function () {
     drawFloorAndWalls(state);
 
     const renderables = [];
-    const stage = state.stage || 1;
+    const stage = activeBr ? Math.max(2, activeBr.targetHeadcount > 6 ? 3 : 2) : (state.stage || 1);
     const occupiedWs = new Set();
-    (state.employees || []).forEach(function (e) {
-      if (!e.onLeave && e.workstationId) occupiedWs.add(e.workstationId);
+    const wsRoster = activeBr ? (activeBr.staff || []) : (state.employees || []);
+    wsRoster.forEach(function (e) {
+      if (!e.onLeave && e.commuteState !== "away" && e.workstationId) occupiedWs.add(e.workstationId);
     });
 
     HRD.CONFIG.WORKSTATIONS.forEach(function (ws) {
       if (ws.minStage <= stage) {
         renderables.push({
           depth: ws.deskX + ws.deskY + 0.15,
-          draw: function () { drawWorkstation(ws, state, occupiedWs.has(ws.id), isLate); }
+          draw: function () { drawWorkstation(ws, state, occupiedWs.has(ws.id), isLate || isClosing); }
         });
       }
     });
@@ -2564,10 +2688,17 @@ HRD.Renderer = (function () {
     badgeHitboxes = [];
     const seenIds = new Set();
     const allChars = [];
-    if (state.director) allChars.push(state.director);
-    if (state.hrManager) allChars.push(state.hrManager);
-    (state.employees || []).forEach(function (e) { allChars.push(e); });
-    (state.candidates || []).forEach(function (c) { allChars.push(c); });
+    if (activeBr) {
+      if (activeBr.hrLeadChar) allChars.push(activeBr.hrLeadChar);
+      (activeBr.staff || []).forEach(function (s) { allChars.push(s); });
+      (activeBr.departingChars || []).forEach(function (dc) { allChars.push(dc); });
+    } else {
+      if (state.director) allChars.push(state.director);
+      if (state.hrManager) allChars.push(state.hrManager);
+      (state.employees || []).forEach(function (e) { allChars.push(e); });
+      (state.candidates || []).forEach(function (c) { allChars.push(c); });
+      (state.departingChars || []).forEach(function (dc) { allChars.push(dc); });
+    }
 
     allChars.forEach(function (ch) {
       if (seenIds.has(ch.id)) return;
@@ -2588,8 +2719,8 @@ HRD.Renderer = (function () {
     renderWorldFX(dt);
     ctx.restore();
 
-    if (isLate) {
-      const warmth = Math.min(0.11, ((hour - 15.5) / 1.5) * 0.11);
+    if (isLate || isClosing) {
+      const warmth = isClosing ? 0.14 : Math.min(0.11, ((hour - 15.5) / 1.5) * 0.11);
       ctx.fillStyle = "rgba(232, 168, 92, " + warmth.toFixed(3) + ")";
       ctx.fillRect(0, 0, width, height);
     }

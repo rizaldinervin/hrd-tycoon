@@ -603,6 +603,12 @@ HRD.UI = (function () {
     $("btn-close-inspector").addEventListener("click", closeInspector);
     $("btn-tut-skip").addEventListener("click", finishTutorial);
     $("btn-tut-next").addEventListener("click", nextTutorialStep);
+    if ($("btn-skip-commute")) {
+      $("btn-skip-commute").addEventListener("click", function () {
+        HRD.Audio.playClick();
+        HRD.Systems.skipClosingPhase();
+      });
+    }
   }
 
   function bindModals() {
@@ -644,6 +650,9 @@ HRD.UI = (function () {
       openCareerPromotionModal(info);
     });
     HRD.Systems.on("careerUpdated", updateHUD);
+    HRD.Systems.on("locationChanged", function () { closeInspector(); updateHUD(); buildRoomNavigator(); });
+    HRD.Systems.on("closingWarning", function () { toast("16:40 — Sebentar lagi jam pulang (17:00) lewat Pintu Resepsionis!", "info"); });
+    HRD.Systems.on("closingStarted", function () { updateHUD(); });
     HRD.Systems.on("evaluationReady", function (ev) {
       toast("Evaluasi Direktur Periode: Grade " + ev.grade + " (Bonus " + HRD.Systems.formatIDR(ev.bonusBudget) + ")", "success");
     });
@@ -665,7 +674,9 @@ HRD.UI = (function () {
     wrap.innerHTML = "";
     HRD.CONFIG.ROOMS.forEach(function (rm) {
       if (rm.hiddenNav) return;
-      const locked = rm.minStage > st.stage;
+      const _ab = HRD.Systems.getActiveBranch();
+      const effStage = _ab ? 3 : st.stage;
+      const locked = rm.minStage > effStage;
       const btn = document.createElement("button");
       btn.className = "room-chip" + (locked ? " locked" : "");
       btn.textContent = (locked ? "🔒 " : "") + rm.shortName;
@@ -702,7 +713,8 @@ HRD.UI = (function () {
       $("hud-mission-title").textContent = m.title;
       const pct = Math.min(100, Math.round((m.progress / Math.max(1, m.target)) * 100));
       $("hud-mission-bar").style.width = pct + "%";
-      $("hud-mission-progress").textContent = m.progress + " / " + m.target;
+      const mUnit = m.unit ? (" " + m.unit) : "";
+      $("hud-mission-progress").textContent = m.progress + " / " + m.target + mUnit;
       const rem = Math.max(0, m.deadlineDay - st.day);
       $("hud-mission-deadline").textContent = "Sisa " + rem + " hari";
     }
@@ -760,6 +772,37 @@ HRD.UI = (function () {
       bCareer.classList.toggle("hidden", !showAlert);
     }
 
+    const locBar = $("location-switcher");
+    if (locBar) {
+      const branches = st.branches || [];
+      if (branches.length === 0) {
+        locBar.classList.add("hidden");
+      } else {
+        locBar.classList.remove("hidden");
+        const activeLoc = HRD.Systems.getActiveLocationId();
+        let chips = '<button type="button" class="loc-chip' + (activeLoc === "hq" ? " active" : "") + '" data-loc="hq"><span class="loc-dot"></span>🏢 HQ</button>';
+        branches.forEach(function (br) {
+          chips += '<button type="button" class="loc-chip' + (activeLoc === br.id ? " active" : "") + '" data-loc="' + br.id + '"><span class="loc-dot' + (br.activeIssue ? " warn" : "") + '"></span>' + (br.entityType === "Perusahaan Anak" ? "🏛️ " : "🏬 ") + esc(br.city) + '</button>';
+        });
+        locBar.innerHTML = chips;
+        locBar.querySelectorAll(".loc-chip").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            HRD.Systems.setActiveLocation(btn.getAttribute("data-loc"));
+          });
+        });
+      }
+    }
+
+    const activeBrHud = HRD.Systems.getActiveBranch();
+    if (activeBrHud) {
+      $("hud-headcount").textContent = activeBrHud.city + " • " + activeBrHud.headcount + "/" + activeBrHud.targetHeadcount + " Staf";
+    }
+
+    const cBanner = $("commute-banner");
+    if (cBanner) {
+      cBanner.classList.toggle("hidden", st.dayPhase !== "closing");
+    }
+
     // Speed buttons sync
     document.querySelectorAll(".speed-btn").forEach(function (b) {
       b.classList.toggle("active", parseInt(b.getAttribute("data-speed"), 10) === st.speed);
@@ -787,6 +830,12 @@ HRD.UI = (function () {
     if (!st) return null;
     if (st.director && st.director.id === charId) return st.director;
     if (st.hrManager && st.hrManager.id === charId) return st.hrManager;
+    const activeBr = HRD.Systems.getActiveBranch();
+    if (activeBr) {
+      if (activeBr.hrLeadChar && activeBr.hrLeadChar.id === charId) return activeBr.hrLeadChar;
+      const bs = (activeBr.staff || []).find(function (s) { return s.id === charId; });
+      if (bs) return bs;
+    }
     return st.employees.find(function (e) { return e.id === charId; }) ||
       st.candidates.find(function (c) { return c.id === charId; }) || null;
   }
@@ -802,6 +851,45 @@ HRD.UI = (function () {
     HRD.Renderer.drawCharacterPortrait($("inspector-portrait"), ch);
 
     const body = $("inspector-body");
+
+    if (ch.kind === "branch_lead" || ch.kind === "branch_staff") {
+      const br = HRD.Systems.getActiveBranch();
+      const thm = HRD.Systems.getViewTheme();
+      body.innerHTML =
+        '<div class="card-cream">' +
+          '<div class="stat-row"><span>Lokasi</span><strong>' + esc(br ? br.name : "-") + '</strong></div>' +
+          '<div class="stat-row"><span>Nuansa Kantor</span><strong>' + esc(thm ? thm.themeName : "-") + '</strong></div>' +
+          (br ? '<div class="stat-row"><span>Kesehatan Cabang</span><strong>' + br.health + '% (Moral ' + Math.round(br.morale) + '%)</strong></div>' : '') +
+          (br ? '<div class="stat-row"><span>Laba Bersih / Hari</span><strong>' + HRD.Systems.formatIDR(br.dailyNet) + '</strong></div>' : '') +
+        '</div>' +
+        (br && br.activeIssue ? (
+          '<div class="branch-issue-box"><strong>⚠ ' + esc(br.activeIssue.title) + '</strong><br>' + esc(br.activeIssue.desc) +
+          '<br><button id="btn-insp-br-fix" class="btn btn-warn btn-sm full-width" style="margin-top:8px;">Selesaikan (' + HRD.Systems.formatIDR(br.activeIssue.fixCost) + ')</button></div>'
+        ) : '') +
+        '<div class="section-grid-2">' +
+          '<button id="btn-insp-br-hire" class="btn btn-teal btn-sm">Rekrut Lokal</button>' +
+          '<button id="btn-insp-br-train" class="btn btn-sage btn-sm">Latih Tim</button>' +
+        '</div>' +
+        '<button id="btn-insp-br-hq" class="btn btn-primary btn-sm full-width">🏢 Kembali ke Kantor Pusat (HQ)</button>';
+      if ($("btn-insp-br-fix")) {
+        $("btn-insp-br-fix").addEventListener("click", function () {
+          const r = HRD.Systems.branchAction(br.id, "resolve_issue");
+          toast(r.ok ? "Isu cabang selesai!" : r.msg, r.ok ? "success" : "danger");
+        });
+      }
+      $("btn-insp-br-hire").addEventListener("click", function () {
+        const r = HRD.Systems.branchAction(br.id, "hire");
+        toast(r.ok ? "Staf baru berjalan masuk lewat Pintu Resepsionis!" : r.msg, r.ok ? "success" : "danger");
+      });
+      $("btn-insp-br-train").addEventListener("click", function () {
+        const r = HRD.Systems.branchAction(br.id, "train");
+        toast(r.ok ? "Pelatihan cabang selesai!" : r.msg, r.ok ? "success" : "danger");
+      });
+      $("btn-insp-br-hq").addEventListener("click", function () {
+        HRD.Systems.setActiveLocation("hq");
+      });
+      return;
+    }
 
     if (ch.kind === "director") {
       body.innerHTML =
@@ -1199,7 +1287,7 @@ HRD.UI = (function () {
           '<div class="card-title">' + esc(m.title) + ' <span class="pill pill-teal">Sisa ' + Math.max(0, m.deadlineDay - st.day) + ' Hari</span></div>' +
           '<p style="font-size:13px;color:#5E6A7C;margin-bottom:10px;">' + esc(m.desc) + '</p>' +
           '<div class="progress-track" style="height:10px;"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
-          '<div class="stat-row"><span>Progres Saat Ini</span><strong>' + m.progress + ' / ' + m.target + ' (' + pct + '%)</strong></div>' +
+          '<div class="stat-row"><span>Progres Saat Ini</span><strong>' + m.progress + ' / ' + m.target + (m.unit ? (" " + esc(m.unit)) : "") + ' (' + pct + '%)</strong></div>' +
           '<div class="stat-row"><span>Hadiah Target</span><strong>Anggaran HR +' + HRD.Systems.formatIDR(m.rewardHrBudget) + ' & Reputasi +' + m.rewardRep + '</strong></div>' +
         '</div>'
       ) : '') +
@@ -1481,7 +1569,8 @@ HRD.UI = (function () {
           '<div class="card-title">Entitas yang Anda Pegang Saat Ini</div>' +
           '<div class="branch-card" style="margin-bottom:9px;background:#F4FAFA;border-color:#2F6F73;">' +
             '<div class="card-title" style="margin-bottom:4px;"><span>🏢 ' + esc(st.companyName) + ' (Kantor Pusat / HQ)</span><span class="pill pill-teal">Tahap ' + st.stage + '</span></div>' +
-            '<span style="font-size:12px;color:#5E6A7C;">Karyawan HQ: <strong>' + st.employees.length + '</strong> • Produktivitas: <strong>' + st.avgProductivity + '%</strong> • Moral: <strong>' + st.avgMorale + '%</strong> • Reputasi: <strong>' + st.reputation + '</strong></span>' +
+            '<span style="font-size:12px;color:#5E6A7C;display:block;margin-bottom:7px;">Karyawan HQ: <strong>' + st.employees.length + '</strong> • Produktivitas: <strong>' + st.avgProductivity + '%</strong> • Moral: <strong>' + st.avgMorale + '%</strong> • Reputasi: <strong>' + st.reputation + '</strong></span>' +
+            '<button class="btn btn-teal btn-sm btn-visit-loc" data-loc="hq">' + (HRD.Systems.getActiveLocationId() === "hq" ? "✓ Sedang Dilihat" : "👁️ Masuk Kantor Pusat") + '</button>' +
           '</div>' +
           (st.branches.length === 0 ? '<p style="font-size:12.5px;color:#5E6A7C;">Belum ada cabang atau perusahaan anak. Capai jabatan <strong>Supervisor HR (Lv.3)</strong> untuk membuka cabang pertama Anda!</p>' :
             '<div class="section-grid-2">' + st.branches.map(function (br) {
@@ -1504,6 +1593,7 @@ HRD.UI = (function () {
                     '<option value="efficiency"' + (br.mode === "efficiency" ? " selected" : "") + '>Strategi: Efisiensi (Biaya-, Profit-)</option>' +
                   '</select></div>' +
                   '<div style="display:flex;gap:6px;">' +
+                    '<button class="btn btn-primary btn-sm btn-visit-loc" data-loc="' + br.id + '" style="flex:1;">👁️ Masuk</button>' +
                     '<button class="btn btn-teal btn-sm btn-br-act" data-bid="' + br.id + '" data-act="hire" style="flex:1;"' + (br.headcount >= br.targetHeadcount ? ' disabled' : '') + '>Rekrut (+2,2Jt HR)</button>' +
                     '<button class="btn btn-sage btn-sm btn-br-act" data-bid="' + br.id + '" data-act="train" style="flex:1;">Latih (+2,8Jt HR)</button>' +
                   '</div>' +
@@ -1569,7 +1659,13 @@ HRD.UI = (function () {
     c.querySelectorAll(".btn-open-branch").forEach(function (b) {
       b.addEventListener("click", function () {
         const res = HRD.Systems.openBranch(b.getAttribute("data-cid"));
-        toast(res.ok ? (res.branch.name + " resmi dibuka!") : res.msg, res.ok ? "success" : "danger");
+        toast(res.ok ? (res.branch.name + " resmi dibuka! Klik tombol di atas HUD atau Masuk untuk mengunjunginya.") : res.msg, res.ok ? "success" : "danger");
+      });
+    });
+    c.querySelectorAll(".btn-visit-loc").forEach(function (b) {
+      b.addEventListener("click", function () {
+        HRD.Systems.setActiveLocation(b.getAttribute("data-loc"));
+        closePanel();
       });
     });
     c.querySelectorAll(".btn-br-act").forEach(function (b) {
