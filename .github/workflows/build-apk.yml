@@ -1,4 +1,4 @@
-name: Build Android APK (HRD Simulator v1.4.0)
+name: Build Android APK (HRD Simulator v1.5.0)
 
 on:
   push:
