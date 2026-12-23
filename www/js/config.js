@@ -4,7 +4,7 @@
 window.HRD = window.HRD || {};
 
 HRD.CONFIG = {
-  VERSION: "1.6.0",
+  VERSION: "1.7.0",
   GRID_COLS: 24,
   GRID_ROWS: 18,
   TILE_W: 64,
@@ -743,6 +743,131 @@ HRD.CONFIG = {
     { id: "comp_5", name: "Archipelago Apex Group", baseScore: 2150, dailyGrowth: 38 }
   ],
 
+
+
+  // Indonesian Annual Calendar (1 Bulan = 5 Hari Kerja, selaras siklus Payroll)
+  DAYS_PER_MONTH: 5,
+  CALENDAR_MONTHS: [
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+  ],
+
+  // 4 Playable Scenario Modes (v1.7.0 Replayability)
+  SCENARIOS: [
+    {
+      id: "classic",
+      name: "Karier Klasik (Magang → Direktur)",
+      badge: "Standar",
+      desc: "Mulai dari Small Office dengan ritme karier lengkap hingga memimpin 11 kota."
+    },
+    {
+      id: "turnaround",
+      name: "🔥 Selamatkan Perusahaan Nyaris Bangkrut",
+      badge: "Tantangan Berat",
+      desc: "Kas kritis Rp 18 Jt, Reputasi 38, moral anjlok, & ada staf bermasalah/suka telat! Balikkan keadaan sebelum likuidasi."
+    },
+    {
+      id: "expansion_race",
+      name: "🚀 Balapan Ekspansi Nusantara (30 Hari)",
+      badge: "Kompetitif",
+      desc: "Mulai sebagai Supervisor HR (Tahap 2, Kas Rp 145 Jt). Kejar 4 cabang & salip Peringkat #1 Nasional dalam 30 hari kerja!"
+    },
+    {
+      id: "director_sandbox",
+      name: "👑 Sandbox Direktur Utama",
+      badge: "Bebas Eksekutif",
+      desc: "Langsung menjabat Direktur Lv.5 (Tahap 3, Kas Rp 260 Jt, 2 cabang aktif) untuk mengeksplorasi seluruh kendali grup & dekorasi."
+    }
+  ],
+
+  // 5 Free-Choice Room Decorations (Visible on 2.5D Office Map + Mechanical Buffs!)
+  ROOM_DECORS: [
+    { id: "decor_arcade", name: "Arcade Corner", room: "rest", cost: 13000000, desc: "Mesin arcade retro di Rest Area: pemulihan mood +25% & energi +15%." },
+    { id: "decor_aquarium", name: "Akuarium Tropis Lobby", room: "reception", cost: 14500000, desc: "Akuarium kaca bercahaya di Reception: Reputasi +6 & kualitas pelamar +6." },
+    { id: "decor_trophy_case", name: "Lemari Trofi Eksekutif", room: "director", cost: 10000000, desc: "Etalase kaca piala tender di Ruang Direktur: Reputasi +5 & wibawa klien naik." },
+    { id: "decor_zen_garden", name: "Sudut Tanaman Zen", room: "work", cost: 11500000, desc: "Taman bambu mini di Ruang Kerja: kelelahan kerja -12% & moral harian +2." },
+    { id: "decor_neon_cafe", name: "Neon Café Bar", room: "pantry", cost: 9500000, desc: "Papan neon hangat di Pantry: bonus sinergi ngopi & produktivitas dasar +3%." }
+  ],
+
+  // 6 Active Client Tender Projects (Assign HQ + Branch Teams!)
+  TENDERS_CATALOG: [
+    {
+      id: "tnd_gov_audit",
+      title: "Tender Digitalisasi Arsip Pemda",
+      client: "Dinas Tata Usaha Daerah",
+      minTeam: 2, maxTeam: 3, durationDays: 3, targetPoints: 230,
+      rewardCash: 32000000, rewardRep: 6, rewardXP: 95,
+      penaltyCash: 12000000, penaltyRep: 5,
+      trophyName: "Piala Digitalisasi Pemda",
+      desc: "Rapikan arsip elektronik instansi daerah secara cepat dan akurat dalam 3 hari kerja."
+    },
+    {
+      id: "tnd_brand_nat",
+      title: "Kampanye Brand Nasional",
+      client: "PT Boga Raya Nusantara",
+      minTeam: 2, maxTeam: 4, durationDays: 4, targetPoints: 340,
+      rewardCash: 48000000, rewardRep: 8, rewardXP: 130,
+      penaltyCash: 16000000, penaltyRep: 6,
+      trophyName: "Piala Kampanye Nasional",
+      desc: "Rancang peluncuran produk konsumen serentak di kota-kota besar Indonesia."
+    },
+    {
+      id: "tnd_erp_mig",
+      title: "Migrasi Sistem Korporat ERP",
+      client: "Bank Niaga Regional",
+      minTeam: 3, maxTeam: 4, durationDays: 4, targetPoints: 410,
+      rewardCash: 65000000, rewardRep: 9, rewardXP: 165,
+      penaltyCash: 22000000, penaltyRep: 7,
+      trophyName: "Piala Migrasi ERP",
+      desc: "Proyek teknologi berisiko tinggi yang membutuhkan tim ber-skill kuat & solid."
+    },
+    {
+      id: "tnd_logistik",
+      title: "Proyek Distribusi Lintas Pulau",
+      client: "Konsorsium Pelabuhan Timur",
+      minTeam: 3, maxTeam: 4, durationDays: 5, targetPoints: 500,
+      rewardCash: 82000000, rewardRep: 10, rewardXP: 195,
+      penaltyCash: 26000000, penaltyRep: 8,
+      trophyName: "Piala Rantai Pasok Nusantara",
+      desc: "Sinkronisasi rantai pasok Surabaya–Makassar–Balikpapan dengan SLA ketat."
+    },
+    {
+      id: "tnd_tourism",
+      title: "Festival Pariwisata Bali–Mandalika",
+      client: "Asosiasi Hospitality Nusantara",
+      minTeam: 3, maxTeam: 4, durationDays: 4, targetPoints: 430,
+      rewardCash: 74000000, rewardRep: 11, rewardXP: 180,
+      penaltyCash: 20000000, penaltyRep: 7,
+      trophyName: "Piala Event Internasional",
+      desc: "Koordinasi ribuan tamu internasional dan SDM operasional event secara presisi."
+    },
+    {
+      id: "tnd_energy",
+      title: "Konsultasi K3 & SDM Energi Timur",
+      client: "BUMN Energi Cendrawasih",
+      minTeam: 3, maxTeam: 4, durationDays: 5, targetPoints: 560,
+      rewardCash: 105000000, rewardRep: 12, rewardXP: 240,
+      penaltyCash: 32000000, penaltyRep: 9,
+      trophyName: "Piala Kepatuhan Energi",
+      desc: "Tender bernilai paling besar: menuntut tim senior berproduktivitas puncak."
+    }
+  ],
+
+  // 12 Unlockable Achievements (v1.7.0)
+  ACHIEVEMENTS: [
+    { id: "ach_cv_detective", icon: "🕵️", title: "Detektif CV", desc: "Rekrut minimal 5 kandidat jujur dengan maks. 1 salah rekrut.", xp: 90 },
+    { id: "ach_strict_boss", icon: "🔥", title: "Bos Tegas", desc: "Pecat karyawan ber-track record buruk pada sidang keterlambatan.", xp: 80 },
+    { id: "ach_probation_pro", icon: "📝", title: "Penilai Probation Jeli", desc: "Selesaikan evaluasi masa percobaan (Probation) 3 karyawan baru.", xp: 85 },
+    { id: "ach_tender_win", icon: "🏆", title: "Pemenang Tender", desc: "Berhasil memenangkan proyek tender klien pertama.", xp: 100 },
+    { id: "ach_tender_master", icon: "🥇", title: "Raja Proyek Klien", desc: "Menangkan 3 tender klien dan koleksi pialanya.", xp: 180 },
+    { id: "ach_mentor", icon: "🎓", title: "Mentor Teladan", desc: "Pasangkan program mentoring antara karyawan senior & junior.", xp: 75 },
+    { id: "ach_thr_ready", icon: "🧧", title: "Siap THR & Mudik", desc: "Bayar penuh THR karyawan saat musim THR tiba.", xp: 110 },
+    { id: "ach_union_peace", icon: "🤝", title: "Anti-Mogok", desc: "Selesaikan tuntutan Forum / Serikat Karyawan secara damai.", xp: 120 },
+    { id: "ach_crisis_hero", icon: "🚨", title: "Penyelamat Krisis", desc: "Atasi 3 Krisis Darurat bertimer tanpa melewati batas waktu.", xp: 140 },
+    { id: "ach_decorator", icon: "🎨", title: "Desainer Interior", desc: "Pasang minimal 3 dekorasi ruangan atau renovasi tema kantor.", xp: 95 },
+    { id: "ach_director", icon: "👑", title: "Direktur Utama Grup", desc: "Raih jabatan puncak Level 5: Direktur Utama Grup.", xp: 200 },
+    { id: "ach_king_11", icon: "🌏", title: "Raja Nusantara", desc: "Kuasa 5+ cabang/anak atau tembus Peringkat #1 Konglomerasi Nasional.", xp: 250 }
+  ],
 
   // 10 Mandatory Architectural Rooms + Central Corridor
   ROOMS: [

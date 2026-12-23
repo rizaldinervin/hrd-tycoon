@@ -505,6 +505,96 @@ HRD.Renderer = (function () {
     ctx.restore();
   }
 
+  function drawRoomDecorations(state) {
+    const decs = (state && Array.isArray(state.roomDecors)) ? state.roomDecors : [];
+    if (decs.length === 0) return;
+
+    // 1. Arcade Corner in Rest Area (16.2, 12.6)
+    if (decs.indexOf("decor_arcade") !== -1) {
+      const box = drawIsoBox(16.1, 12.6, 0.9, 0.9, 34, "#2A334E", "#1A2238", "#3B2854", 0, true);
+      const tc = box.topCenter;
+      ctx.save();
+      ctx.fillStyle = "#4FD1C5";
+      ctx.fillRect(tc.x - 8, tc.y + 4, 16, 11);
+      ctx.fillStyle = Math.sin(timeSec * 5) > 0 ? "#F4CE74" : "#E07A5F";
+      ctx.fillRect(tc.x - 5, tc.y + 7, 4, 4);
+      ctx.fillStyle = "#E07A5F";
+      ctx.beginPath(); ctx.arc(tc.x - 4, tc.y + 19, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#5EC17E";
+      ctx.beginPath(); ctx.arc(tc.x + 3, tc.y + 19, 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Tropical Aquarium in Reception & Lobby (4.2, 13.4)
+    if (decs.indexOf("decor_aquarium") !== -1) {
+      const box = drawIsoBox(4.2, 13.4, 1.1, 0.7, 28, "#7CCEE0", "#2A8CA6", "#1D6D85", 0, true);
+      const tc = box.topCenter;
+      ctx.save();
+      ctx.fillStyle = "rgba(180, 245, 255, 0.45)";
+      ctx.fillRect(tc.x - 14, tc.y + 3, 28, 13);
+      const fishX = Math.sin(timeSec * 2.2) * 8;
+      ctx.fillStyle = "#F4A261";
+      ctx.beginPath(); ctx.ellipse(tc.x + fishX, tc.y + 9, 3.2, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#FFE066";
+      ctx.beginPath(); ctx.ellipse(tc.x - fishX * 0.7, tc.y + 12, 2.4, 1.3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. Executive Trophy Case in Director Office (4.4, 0.4)
+    if (decs.indexOf("decor_trophy_case") !== -1) {
+      const box = drawIsoBox(4.4, 0.4, 0.9, 0.8, 36, "#E6D4B8", "#6B4A2B", "#52361D", 0, true);
+      const tc = box.topCenter;
+      const tCount = Math.min(4, Math.max(1, (state.completedTenders || []).length));
+      ctx.save();
+      ctx.fillStyle = "rgba(195, 234, 245, 0.42)";
+      ctx.fillRect(tc.x - 10, tc.y + 4, 20, 18);
+      for (let i = 0; i < tCount; i++) {
+        ctx.fillStyle = "#F4CE74";
+        ctx.fillRect(tc.x - 8 + i * 5, tc.y + 12, 3.5, 6);
+        ctx.fillStyle = "#FFF5C0";
+        ctx.fillRect(tc.x - 7.5 + i * 5, tc.y + 10, 2.5, 2.5);
+      }
+      ctx.restore();
+    }
+
+    // 4. Zen Bamboo & Stone Garden in Work Area (11.1, 12.1)
+    if (decs.indexOf("decor_zen_garden") !== -1) {
+      const box = drawIsoBox(11.1, 12.1, 0.9, 0.8, 9, "#E5DEC9", "#A69882", "#8C7E69", 0, true);
+      const tc = box.topCenter;
+      ctx.save();
+      ctx.strokeStyle = "#4A8B5C";
+      ctx.lineWidth = 2.4;
+      [-4, 0, 4].forEach(function (dx, idx) {
+        ctx.beginPath();
+        ctx.moveTo(tc.x + dx, tc.y);
+        ctx.lineTo(tc.x + dx, tc.y - 16 - idx * 3);
+        ctx.stroke();
+      });
+      ctx.fillStyle = "#6FB87E";
+      ctx.beginPath(); ctx.arc(tc.x, tc.y - 20, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // 5. Neon Cafe Bar Sign in Pantry (15.2, 7.4)
+    if (decs.indexOf("decor_neon_cafe") !== -1) {
+      const p = gridToIso(15.2, 7.35, 34);
+      ctx.save();
+      ctx.shadowColor = "rgba(255, 198, 108, 0.8)";
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = "#1E2235";
+      ctx.strokeStyle = "#F4B860";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(p.x - 22, p.y - 9, 44, 16, 5); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#FFE5A8";
+      ctx.font = "800 8px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("☕ CAFÉ", p.x, p.y - 1);
+      ctx.restore();
+    }
+  }
+
   function drawFloorAndWalls(state) {
     const activeBr = (HRD.Systems && HRD.Systems.getActiveBranch) ? HRD.Systems.getActiveBranch() : null;
     const theme = getTheme(state);
@@ -642,7 +732,7 @@ HRD.Renderer = (function () {
 
     drawLiveWallClock(11.3, -0.45, wallH, state.timeMinutes || 480);
     drawCompanyWallSignage(-0.45, 14.8, wallH, activeBr ? activeBr.name : (state.companyName || "PT Nusantara Karya"), hasLobbyUp || !!activeBr, theme);
-    drawDirectorWallDecor(4.3, -0.45, wallH, (state.completedMissions || []).length);
+    drawDirectorWallDecor(4.3, -0.45, wallH, (state.completedMissions || []).length + (state.completedTenders || []).length);
     if (hasHrisUp) {
       drawHRISWallScreen(19.2, -0.45, wallH, state);
     }
@@ -1664,7 +1754,7 @@ HRD.Renderer = (function () {
       ctx.fillText("zZ", 12, -49 - ((timeSec * 8) % 6));
     }
 
-    if (isSelected || isHovered || char.kind === "director" || char.kind === "hr_manager" || char.kind === "branch_lead" || char.kind === "candidate") {
+    if (isSelected || isHovered || char.kind === "director" || char.kind === "hr_manager" || char.kind === "branch_lead" || char.kind === "candidate" || char.kind === "vip_visitor") {
       const hrLv = (state.career && state.career.level) || 1;
       const hrLvObj = HRD.CONFIG.CAREER_LEVELS && HRD.CONFIG.CAREER_LEVELS[hrLv - 1];
       const label = char.kind === "hr_manager"
@@ -1724,8 +1814,14 @@ HRD.Renderer = (function () {
   }
 
   function getCharacterActionBadge(char, state) {
+    if (char.kind === "vip_visitor" && !char.leaving) {
+      return { type: "vip_" + (char.visitorType || "info"), text: char.badgeText || "VIP", bg: char.badgeBg || "#1B2A4A" };
+    }
     if (char.needsLateHearing) {
       return { type: "late_hearing", text: "⏰ TELAT!", bg: "#C54B4B" };
+    }
+    if (char.probationReviewPending && !char.onLeave) {
+      return { type: "probation", text: "📝 PROBASI", bg: "#6C4AB6" };
     }
     const _abr = (HRD.Systems && HRD.Systems.getActiveBranch) ? HRD.Systems.getActiveBranch() : null;
     if (_abr && _abr.activeIssue && char.kind === "branch_lead") {
@@ -2717,6 +2813,11 @@ HRD.Renderer = (function () {
       }
     });
 
+    renderables.push({
+      depth: 13.5,
+      draw: function () { drawRoomDecorations(state); }
+    });
+
     HRD.CONFIG.FURNITURE.forEach(function (f) {
       const depthBias = f.overlay ? 0.45 : 0.1;
       renderables.push({
@@ -2738,6 +2839,7 @@ HRD.Renderer = (function () {
       if (state.hrManager) allChars.push(state.hrManager);
       (state.employees || []).forEach(function (e) { allChars.push(e); });
       (state.candidates || []).forEach(function (c) { allChars.push(c); });
+      (state.visitors || []).forEach(function (v) { allChars.push(v); });
       (state.departingChars || []).forEach(function (dc) { allChars.push(dc); });
     }
 

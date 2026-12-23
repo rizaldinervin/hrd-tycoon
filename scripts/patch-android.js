@@ -31,16 +31,18 @@ if (fs.existsSync(manifestPath)) {
 const buildGradlePath = path.join(androidApp, "build.gradle");
 const srcKeystore = path.join(root, "signing", "hrd-fixed-debug.jks");
 const dstKeystore = path.join(androidApp, "hrd-fixed-debug.jks");
-if (fs.existsSync(srcKeystore)) {
-  fs.copyFileSync(srcKeystore, dstKeystore);
-  console.log("Copied persistent signing keystore -> android/app/hrd-fixed-debug.jks");
+if (!fs.existsSync(srcKeystore)) {
+  console.error("ERROR: signing/hrd-fixed-debug.jks tidak ditemukan! Pastikan folder signing/ ikut ter-upload agar APK bisa Update tanpa Uninstall.");
+  process.exit(1);
 }
+fs.copyFileSync(srcKeystore, dstKeystore);
+console.log("Copied persistent signing keystore -> android/app/hrd-fixed-debug.jks");
 if (fs.existsSync(buildGradlePath)) {
   let gradle = fs.readFileSync(buildGradlePath, "utf8");
-  const baseCode = Number(pkg.androidVersionCode) || 10600;
+  const baseCode = Number(pkg.androidVersionCode) || 10700;
   const runNum = parseInt(process.env.GITHUB_RUN_NUMBER || "0", 10) || 0;
-  const finalVersionCode = baseCode + Math.min(runNum, 99);
-  const finalVersionName = pkg.version || "1.6.0";
+  const finalVersionCode = baseCode + runNum;
+  const finalVersionName = pkg.version || "1.7.0";
 
   gradle = gradle.replace(/versionCode\s+\d+/, "versionCode " + finalVersionCode);
   gradle = gradle.replace(/versionName\s+"[^"]*"/, 'versionName "' + finalVersionName + '"');
@@ -63,6 +65,7 @@ if (fs.existsSync(buildGradlePath)) {
             signingConfig signingConfigs.fixedUpdate
         }`;
     gradle = gradle.replace("    buildTypes {", signingBlock);
+    gradle = gradle.replace("        release {", "        release {\n            signingConfig signingConfigs.fixedUpdate");
   }
 
   fs.writeFileSync(buildGradlePath, gradle, "utf8");

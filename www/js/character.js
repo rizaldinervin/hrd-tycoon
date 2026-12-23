@@ -285,6 +285,11 @@ HRD.Character = (function () {
       lateReason: null,
       lateToday: false,
       attendanceHistory: [],
+      probationDaysLeft: (custom && typeof custom.probationDaysLeft === "number") ? custom.probationDaysLeft : 0,
+      probationReviewPending: false,
+      mentorId: null,
+      menteeId: null,
+      cinlokPartnerId: null,
       trainedCount: 0,
       leaveRequested: false,
       pendingLeave: false,
@@ -511,6 +516,46 @@ HRD.Character = (function () {
     return emp;
   }
 
+  function createVipVisitor(visitorType, name, roleTitle, presetId, badgeText, badgeBg, destSpot) {
+    uidCounter++;
+    const app = presetId ? applyPresetToAppearance(presetId, { heightScale: 1.03 }) : generateAppearance("M", "director", uidCounter);
+    return {
+      id: "vip_" + visitorType + "_" + Date.now().toString(36) + "_" + uidCounter,
+      kind: "vip_visitor",
+      visitorType: visitorType,
+      name: name,
+      roleTitle: roleTitle,
+      dept: "Tamu Eksternal",
+      badgeText: badgeText || "VIP",
+      badgeBg: badgeBg || "#1B2A4A",
+      appearance: app,
+      x: HRD.CONFIG.SPOTS.entrance.x,
+      y: HRD.CONFIG.SPOTS.entrance.y,
+      facing: "NE",
+      path: [],
+      speed: 2.5,
+      activity: "waiting",
+      workSubPose: "sitting",
+      pose: "walking",
+      poseTimer: 4,
+      animPhase: Math.random() * 10,
+      inInterview: false,
+      dramaPose: null,
+      dramaTimer: 0,
+      celebrateTimer: 0,
+      speech: null,
+      speechTimer: 0,
+      aiCooldown: 99,
+      onLeave: false,
+      leaving: false,
+      commuteState: "in_office",
+      arrivalDelay: 0,
+      destSpot: destSpot || HRD.CONFIG.SPOTS.meetingSeats[0],
+      mood: 75,
+      history: ["Kunjungan resmi: " + roleTitle]
+    };
+  }
+
   function resolveExclusivePose(char) {
     // 1. Active drama reaction (highest priority)
     if (char.dramaPose && char.dramaTimer > 0) {
@@ -644,7 +689,7 @@ HRD.Character = (function () {
 
   // Autonomous office life AI for employees, director, and HR manager
   function tickAutonomousAI(char, state, dt) {
-    if (char.onLeave || char.pendingLeave || char.needsLateHearing || char.inInterview || (char.path && char.path.length > 0)) return;
+    if (char.kind === "vip_visitor" || char.onLeave || char.pendingLeave || char.needsLateHearing || char.inInterview || (char.path && char.path.length > 0)) return;
     if (char.commuteState && char.commuteState !== "in_office") return;
     if (state.dayPhase === "closing" || state.dayPhase === "arriving") return;
     if (char.dramaTimer > 0) return;
@@ -741,6 +786,7 @@ HRD.Character = (function () {
     createCandidate: createCandidate,
     createBranchTeam: createBranchTeam,
     createSingleBranchStaff: createSingleBranchStaff,
+    createVipVisitor: createVipVisitor,
     resolveExclusivePose: resolveExclusivePose,
     moveTo: moveTo,
     say: say,

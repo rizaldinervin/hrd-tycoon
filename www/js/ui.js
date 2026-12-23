@@ -10,6 +10,8 @@ HRD.UI = (function () {
   let selectedCharId = null;
   let hoveredCharId = null;
   let careerSubTab = "ladder";
+  let tasksSubTab = "mission";
+  let empSubTab = "list";
 
   function $(id) {
     return document.getElementById(id);
@@ -197,7 +199,14 @@ HRD.UI = (function () {
                 '<div class="field"><label for="input-company-name">Nama Perusahaan</label><input id="input-company-name" type="text" value="' + esc(companyName) + '" maxlength="32" /></div>'
               ) : '') +
               (opts.showCompany ? (
-                '<div class="field" style="grid-column: span 2;"><label for="input-start-career">Jalur Awal Karier</label><select id="input-start-career">' +
+                '<div class="field" style="grid-column: span 2;"><label for="input-scenario">Mode Skenario Permainan (v1.7.0)</label><select id="input-scenario">' +
+                  (HRD.CONFIG.SCENARIOS || []).map(function (sc) {
+                    return '<option value="' + sc.id + '">' + esc(sc.name) + ' — ' + esc(sc.badge) + '</option>';
+                  }).join("") +
+                '</select></div>'
+              ) : '') +
+              (opts.showCompany ? (
+                '<div class="field" style="grid-column: span 2;"><label for="input-start-career">Jalur Awal Karier (Khusus Mode Klasik)</label><select id="input-start-career">' +
                   '<option value="1" selected>Jalur Penuh: Magang HR → Staf → Supervisor → Manager → Direktur (Direkomendasikan)</option>' +
                   '<option value="4">Mode Cepat: Langsung Manager HRD → Kejar Kursi Direktur Multi-Cabang</option>' +
                 '</select></div>'
@@ -394,7 +403,8 @@ HRD.UI = (function () {
       const finalCo = $("input-company-name") ? (($("input-company-name").value || "").trim() || "PT Nusantara Karya") : null;
       const startLv = $("input-start-career") ? parseInt($("input-start-career").value, 10) : 1;
       const starterCast = $("input-starter-cast") ? $("input-starter-cast").value : "mixed";
-      opts.onConfirm(HRD.Character.ensureAppearanceDefaults(stateApp), finalName, finalCo, startLv, starterCast);
+      const scenarioId = $("input-scenario") ? $("input-scenario").value : "classic";
+      opts.onConfirm(HRD.Character.ensureAppearanceDefaults(stateApp), finalName, finalCo, startLv, starterCast, scenarioId);
     };
 
     $("btn-fs-cancel").addEventListener("click", closeSystemModal);
@@ -426,9 +436,9 @@ HRD.UI = (function () {
       confirmLabel: "Mulai Permainan",
       extraNote: "Mulai di <strong>Small Office</strong> bersama 3 karyawan awal berwajah karikatur ikonik, Kas Rp 165 Juta, Anggaran HR Rp 32 Juta. Buka <strong>menu Karier</strong> untuk naik dari Magang hingga <strong>Direktur Utama Grup</strong>!",
       initialAppearance: HRD.Character.applyPresetToAppearance("preset_dosen"),
-      onConfirm: function (app, hrName, coName, startLv, starterCast) {
+      onConfirm: function (app, hrName, coName, startLv, starterCast, scenarioId) {
         closeSystemModal();
-        HRD.Systems.createNewState(coName, Object.assign({}, app, { name: hrName }), startLv || 1, starterCast || "mixed");
+        HRD.Systems.createNewState(coName, Object.assign({}, app, { name: hrName }), startLv || 1, starterCast || "mixed", scenarioId || "classic");
         HRD.Storage.autoSave(HRD.Systems.getState());
         enterGameShell();
         openDirectorBriefing();
@@ -588,6 +598,9 @@ HRD.UI = (function () {
         openCrisisModal();
       });
     }
+    if ($("btn-open-seasonal")) $("btn-open-seasonal").addEventListener("click", function () { HRD.Audio.playClick(); openSeasonalEventModal(); });
+    if ($("btn-open-social")) $("btn-open-social").addEventListener("click", function () { HRD.Audio.playClick(); openSocialEventModal(); });
+    if ($("btn-open-union")) $("btn-open-union").addEventListener("click", function () { HRD.Audio.playClick(); openUnionDemandModal(); });
     if ($("btn-open-late-hearing")) {
       $("btn-open-late-hearing").addEventListener("click", function () {
         HRD.Audio.playClick();
@@ -676,6 +689,10 @@ HRD.UI = (function () {
     HRD.Systems.on("crisisTimeout", function (info) { updateHUD(); toast("⏱️ " + (info.msg || "Krisis gagal ditangani!"), "danger"); });
     HRD.Systems.on("latecomerArrived", function (info) { updateHUD(); toast("⏰ " + info.emp.name + " terlambat (#" + info.emp.lateCount + ") & menghadap HRD!", "warn"); });
     HRD.Systems.on("liquidityCrisis", function () { updateHUD(); toast("🚨 Restrukturisasi paksa / dana talangan darurat akibat defisit kas!", "danger"); });
+    HRD.Systems.on("seasonalEventTriggered", function (ev) { updateHUD(); toast("📅 " + ev.title, "warn"); });
+    HRD.Systems.on("socialEventTriggered", function (ev) { updateHUD(); toast(ev.title, "info"); });
+    HRD.Systems.on("tenderCompleted", function (info) { updateHUD(); toast(info.ok ? ("🏆 Tender '" + info.tender.title + "' MENANG!") : ("❌ Tender '" + info.tender.title + "' GAGAL!"), info.ok ? "success" : "danger"); });
+    HRD.Systems.on("achievementUnlocked", function (ach) { updateHUD(); toast("🏅 Achievement Terbuka: " + ach.icon + " " + ach.title + " (+" + ach.xp + " XP)!", "success"); });
     HRD.Systems.on("evaluationReady", function (ev) {
       toast("Evaluasi Direktur Periode: Grade " + ev.grade + " (Bonus " + HRD.Systems.formatIDR(ev.bonusBudget) + ")", "success");
     });
@@ -719,7 +736,8 @@ HRD.UI = (function () {
 
     $("hud-company-name").textContent = st.companyName;
     $("hud-stage-badge").textContent = "Tahap " + stageObj.id + ": " + stageObj.name;
-    $("hud-day").textContent = "Hari " + st.day;
+    const cal = HRD.Systems.getCalendarInfo(st.day);
+    $("hud-day").textContent = "H" + st.day + " • " + cal.shortMonth + " Th" + cal.yearNum;
     $("hud-time").textContent = HRD.Systems.formatTime(st.timeMinutes);
     $("hud-cash").textContent = HRD.Systems.formatIDR(st.cash);
     $("hud-hr-budget").textContent = HRD.Systems.formatIDR(st.hrBudget);
@@ -762,6 +780,45 @@ HRD.UI = (function () {
         $("crisis-timer-pill").textContent = Math.max(0, Math.ceil(st.activeCrisis.timeLeftSec)) + "d";
       } else {
         crBanner.classList.add("hidden");
+      }
+    }
+
+    // Seasonal Calendar Banner (THR / Outing / Tax)
+    if ($("seasonal-banner")) {
+      if (st.activeSeasonalEvent) {
+        $("seasonal-banner").classList.remove("hidden");
+        $("seasonal-alert-title").textContent = st.activeSeasonalEvent.title;
+        $("seasonal-alert-text").textContent = "Klik untuk menentukan kebijakan tahunan perusahaan!";
+      } else {
+        $("seasonal-banner").classList.add("hidden");
+      }
+    }
+
+    // Social Relationship Banner (Cinlok / Kubu)
+    if ($("social-banner")) {
+      if (st.activeSocialEvent) {
+        $("social-banner").classList.remove("hidden");
+        $("social-alert-title").textContent = st.activeSocialEvent.title;
+        $("social-alert-text").textContent = "Dinamika hubungan antar staf menunggu arahan HRD.";
+      } else {
+        $("social-banner").classList.add("hidden");
+      }
+    }
+
+    // Union Demand / Strike Banner
+    if ($("union-banner")) {
+      const un = st.union;
+      if (un && (un.activeDemand || un.strikeDaysLeft > 0)) {
+        $("union-banner").classList.remove("hidden");
+        if (un.strikeDaysLeft > 0 && !un.activeDemand) {
+          $("union-banner-title").textContent = "🚨 MOGOK KERJA (" + un.strikeDaysLeft + " hr)";
+          $("union-banner-text").textContent = "Omzet turun -35%! Tingkatkan kepuasan Serikat di menu Karyawan.";
+        } else {
+          $("union-banner-title").textContent = "✊ USULAN SERIKAT GRUP";
+          $("union-banner-text").textContent = un.activeDemand.title;
+        }
+      } else {
+        $("union-banner").classList.add("hidden");
       }
     }
 
@@ -903,7 +960,8 @@ HRD.UI = (function () {
       if (bs) return bs;
     }
     return st.employees.find(function (e) { return e.id === charId; }) ||
-      st.candidates.find(function (c) { return c.id === charId; }) || null;
+      st.candidates.find(function (c) { return c.id === charId; }) ||
+      (st.visitors || []).find(function (v) { return v.id === charId; }) || null;
   }
 
   function renderInspector(charId) {
@@ -1002,6 +1060,24 @@ HRD.UI = (function () {
       return;
     }
 
+    if (ch.kind === "vip_visitor") {
+      body.innerHTML =
+        '<div class="card-cream">' +
+          '<div class="stat-row"><span>Jenis Kunjungan</span><strong>' + esc(ch.badgeText || "Tamu VIP") + '</strong></div>' +
+          '<p style="font-size:12.5px;color:#5E6A7C;margin-top:8px;line-height:1.45;">Tamu eksternal yang sedang berkunjung langsung ke kantor Anda melalui Pintu Resepsionis.</p>' +
+        '</div>' +
+        (ch.visitorType === "crisis" ? '<button id="btn-insp-vip-act" class="btn btn-danger btn-sm full-width">🚨 Tangani Krisis Sekarang</button>' : '') +
+        (ch.visitorType === "union" ? '<button id="btn-insp-vip-act" class="btn btn-warn btn-sm full-width">✊ Buka Negosiasi Serikat</button>' : '');
+      if ($("btn-insp-vip-act")) {
+        $("btn-insp-vip-act").addEventListener("click", function () {
+          closeInspector();
+          if (ch.visitorType === "crisis") openCrisisModal();
+          else if (ch.visitorType === "union") openUnionDemandModal();
+        });
+      }
+      return;
+    }
+
     if (ch.kind === "director") {
       body.innerHTML =
         '<div class="card-cream">' +
@@ -1087,6 +1163,36 @@ HRD.UI = (function () {
           '</div>'
         ) : '') +
       '</div>' +
+      (ch.probationReviewPending ? (
+        '<div class="card" style="border:2px solid #6C4AB6;background:#F8F4FF;">' +
+          '<strong style="font-size:12.5px;color:#543496;display:block;margin-bottom:4px;">📝 Evaluasi Akhir Masa Probation (3 Hari)</strong>' +
+          '<p style="font-size:11.5px;color:#5E6A7C;margin-bottom:8px;">Track record: Telat ' + (ch.lateCount || 0) + 'x • Prod ' + ch.productivity + '% • ' + (ch.honest === false ? '<strong style="color:#C54B4B;">CV Bermasalah!</strong>' : 'Jujur') + '</p>' +
+          '<div style="display:flex;gap:6px;">' +
+            '<button id="btn-insp-prob-ok" class="btn btn-teal btn-sm" style="flex:1;">✓ Angkat Tetap</button>' +
+            '<button id="btn-insp-prob-no" class="btn btn-danger btn-sm" style="flex:1;">✕ Lepas (0 Penalti)</button>' +
+          '</div>' +
+        '</div>'
+      ) : (ch.probationDaysLeft > 0 ? '<div style="text-align:center;"><span class="pill pill-purple">📝 Masa Probation: Sisa ' + ch.probationDaysLeft + ' Hari</span></div>' : '')) +
+      (function () {
+        const syn = HRD.Systems.getDeskSynergyInfo(ch);
+        const stNow = HRD.Systems.getState();
+        const partner = ch.cinlokPartnerId ? stNow.employees.find(function (x) { return x.id === ch.cinlokPartnerId; }) : null;
+        const mentor = ch.mentorId ? stNow.employees.find(function (x) { return x.id === ch.mentorId; }) : null;
+        const mentee = ch.menteeId ? stNow.employees.find(function (x) { return x.id === ch.menteeId; }) : null;
+        const canBeMentor = (ch.level || 1) >= 2 || (ch.skill || 0) >= 72;
+        const juniors = stNow.employees.filter(function (x) { return x.id !== ch.id && !x.onLeave; });
+        return '<div class="card-cream">' +
+          '<div class="stat-row"><span>Sinergi Meja Dekat</span><strong>' + (syn.bonus > 0 ? ('+' + syn.bonus + '% (' + esc(syn.partners.join(", ")) + ')') : 'Belum ada') + '</strong></div>' +
+          (partner ? '<div class="stat-row"><span>Status Relasi</span><strong style="color:#B54D5A;">💞 Cinlok dgn ' + esc(partner.name.split(" ")[0]) + '</strong></div>' : '') +
+          (mentor ? '<div class="stat-row"><span>Mentor Pembimbing</span><strong>🎓 ' + esc(mentor.name) + ' (+2 Skill/hr)</strong></div>' : '') +
+          (mentee ? '<div class="stat-row"><span>Membimbing Junior</span><strong>🎓 ' + esc(mentee.name) + '</strong></div>' : '') +
+          (canBeMentor && juniors.length > 0 ? (
+            '<div class="field" style="margin-top:6px;"><label>Pasangkan Program Mentoring</label><select id="insp-assign-mentee"><option value="">-- Pilih Junior untuk Dibimbing --</option>' +
+              juniors.map(function (j) { return '<option value="' + j.id + '"' + (ch.menteeId === j.id ? ' selected' : '') + '>' + esc(j.name + ' (Skill ' + j.skill + ')') + '</option>'; }).join("") +
+            '</select></div>'
+          ) : '') +
+        '</div>';
+      })() +
       (ch.leaveRequested ? (
         '<div class="card" style="border-color:#C98A2E;background:#FFFBF2;">' +
           '<strong style="font-size:12.5px;display:block;margin-bottom:6px;">Permohonan Cuti 1 Hari</strong>' +
@@ -1120,6 +1226,18 @@ HRD.UI = (function () {
         if (e.target.value) {
           const r = HRD.Systems.reassignWorkstation(ch.id, e.target.value);
           if (r.ok) toast(ch.name + " pindah meja kerja.", "success");
+        }
+      });
+    }
+    if ($("btn-insp-prob-ok")) {
+      $("btn-insp-prob-ok").addEventListener("click", function () { HRD.Systems.resolveProbation(ch.id, "confirm"); toast(ch.name + " resmi diangkat Karyawan Tetap!", "success"); });
+      $("btn-insp-prob-no").addEventListener("click", function () { HRD.Systems.resolveProbation(ch.id, "release"); closeInspector(); toast(ch.name + " tidak diperpanjang (0 penalti reputasi).", "info"); });
+    }
+    if ($("insp-assign-mentee")) {
+      $("insp-assign-mentee").addEventListener("change", function (e) {
+        if (e.target.value) {
+          const r = HRD.Systems.assignMentor(ch.id, e.target.value);
+          toast(r.ok ? "Program Mentoring aktif!" : r.msg, r.ok ? "success" : "warn");
         }
       });
     }
@@ -1337,34 +1455,86 @@ HRD.UI = (function () {
     });
   }
 
-  // 3. EMPLOYEES PANEL
+  // 3. EMPLOYEES & UNION PANEL (v1.7.0)
   function renderEmployeesPanel(c, st) {
-    c.innerHTML =
-      '<table class="table-clean">' +
-        '<thead><tr><th>Karyawan</th><th>Jabatan</th><th>Status</th><th>Skill</th><th>Mood / Energi</th><th>Prod</th><th>Gaji</th><th>Aksi Cepat</th></tr></thead>' +
-        '<tbody>' +
-          st.employees.map(function (e) {
-            const statusPill = e.onLeave ? '<span class="pill pill-warn">Cuti</span>' :
-              (e.leaveRequested ? '<span class="pill pill-danger">Minta Cuti!</span>' : '<span class="pill pill-sage">' + esc(HRD.Character.POSE_LABELS[e.pose] || e.pose) + '</span>');
-            return (
-              '<tr>' +
-                '<td><strong>' + esc(e.name) + '</strong><br><small style="color:#5E6A7C;">' + esc(e.personality.name) + '</small></td>' +
-                '<td>' + esc(e.roleTitle) + ' <span class="pill pill-navy">Lv.' + e.level + '</span></td>' +
-                '<td>' + statusPill + '</td>' +
-                '<td><strong>' + e.skill + '</strong></td>' +
-                '<td>' + Math.round(e.mood) + '% / ' + Math.round(e.energy) + '%</td>' +
-                '<td><strong>' + e.productivity + '%</strong></td>' +
-                '<td>' + HRD.Systems.formatIDR(e.salary) + '</td>' +
-                '<td style="white-space:nowrap;">' +
-                  '<button class="btn btn-teal btn-sm emp-inspect" data-eid="' + e.id + '">Kelola</button> ' +
-                  '<button class="btn btn-secondary btn-sm emp-locate" data-eid="' + e.id + '">Fokus</button>' +
-                '</td>' +
-              '</tr>'
-            );
-          }).join("") +
-        '</tbody>' +
-      '</table>';
+    const un = st.union || { active: false, satisfaction: 74, strikeDaysLeft: 0, activeDemand: null };
+    const totalStaff = HRD.Systems.getTotalGroupHeadcount();
+    const cal = HRD.Systems.getCalendarInfo(st.day);
 
+    const tabs =
+      '<div class="subtab-row">' +
+        '<button type="button" class="subtab-btn' + (empSubTab === "list" ? " active" : "") + '" data-etab="list">👥 Daftar Karyawan HQ (' + st.employees.length + ')</button>' +
+        '<button type="button" class="subtab-btn' + (empSubTab === "union" ? " active" : "") + '" data-etab="union">✊ Forum & Serikat Grup' + (un.activeDemand ? ' (!)' : (un.strikeDaysLeft > 0 ? ' [MOGOK!]' : '')) + '</button>' +
+        '<button type="button" id="btn-hold-outing" class="btn btn-sage btn-sm" style="margin-left:auto;">🏖️ Gelar Outing / Gathering</button>' +
+      '</div>';
+
+    if (empSubTab === "union") {
+      c.innerHTML = tabs +
+        '<div class="section-grid-3" style="margin-bottom:12px;">' +
+          '<div class="card-cream"><span class="m-label" style="color:#5E6A7C;">Total Karyawan Grup</span><strong style="font-size:18px;display:block;margin-top:2px;">' + totalStaff + ' Orang</strong><small style="color:#5E6A7C;">Serikat aktif mulai 12+ orang</small></div>' +
+          '<div class="card-cream"><span class="m-label" style="color:#5E6A7C;">Kepuasan Serikat</span><strong style="font-size:18px;display:block;margin-top:2px;color:' + (un.satisfaction < 45 ? '#C54B4B' : '#2F6F73') + ';">' + (un.active ? un.satisfaction + '%' : 'Belum Terbentuk') + '</strong><small style="color:#5E6A7C;">' + (un.strikeDaysLeft > 0 ? '🚨 SEDANG MOGOK!' : 'Di bawah 35% memicu mogok!') + '</small></div>' +
+          '<div class="card-cream"><span class="m-label" style="color:#5E6A7C;">Kalender & THR</span><strong style="font-size:15px;display:block;margin-top:2px;">' + esc(cal.monthName) + ' Th.' + cal.yearNum + '</strong><small style="color:#5E6A7C;">THR dalam ' + cal.daysToTHR + ' hari kerja</small></div>' +
+        '</div>' +
+        '<div class="card" style="margin-bottom:12px;">' +
+          '<div class="card-title">Fasilitas & Kebijakan Kolektif Aktif</div>' +
+          '<div class="stat-row"><span>Kebijakan Hybrid / WFH Jumat</span><strong>' + (un.wfhFriday ? '✅ Aktif (Lelah -12%)' : 'Belum disahkan') + '</strong></div>' +
+          '<div class="stat-row"><span>Tunjangan Kesehatan BPJS Plus</span><strong>' + (un.healthBenefit ? '✅ Aktif (Stamina +10%)' : 'Belum disahkan') + '</strong></div>' +
+        '</div>' +
+        (un.activeDemand ? (
+          '<div class="card" style="border:2px solid #C98A2E;background:#FFFBF0;">' +
+            '<div class="card-title">✊ Tuntutan Kolektif Aktif: ' + esc(un.activeDemand.title) + '</div>' +
+            '<p style="font-size:12.5px;color:#5E6A7C;margin-bottom:10px;">' + esc(un.activeDemand.desc) + '</p>' +
+            '<button id="btn-panel-open-union" class="btn btn-warn">Buka Meja Perundingan Serikat</button>' +
+          '</div>'
+        ) : (
+          '<div class="card"><p style="font-size:12.5px;color:#5E6A7C;">' + (un.active ? 'Tidak ada tuntutan kolektif tertunda saat ini. Jaga moral dan gelar Outing berkala agar kepuasan serikat tetap tinggi!' : 'Forum / Serikat Karyawan akan otomatis terbentuk ketika total karyawan HQ + cabang mencapai 12 orang.') + '</p></div>'
+        ));
+    } else {
+      c.innerHTML = tabs +
+        '<table class="table-clean">' +
+          '<thead><tr><th>Karyawan</th><th>Jabatan</th><th>Status</th><th>Skill</th><th>Mood / Energi</th><th>Prod</th><th>Gaji</th><th>Aksi Cepat</th></tr></thead>' +
+          '<tbody>' +
+            st.employees.map(function (e) {
+              const syn = HRD.Systems.getDeskSynergyInfo(e);
+              const extraTags = (e.probationReviewPending ? ' <span class="pill pill-purple">Evaluasi Probasi!</span>' : (e.probationDaysLeft > 0 ? ' <span class="pill pill-purple">Probasi ' + e.probationDaysLeft + 'h</span>' : '')) +
+                (e.mentorId ? ' <span class="pill pill-teal">🎓 Mentee</span>' : '') +
+                (e.menteeId ? ' <span class="pill pill-navy">🎓 Mentor</span>' : '') +
+                (e.cinlokPartnerId ? ' <span class="pill pill-danger">💞</span>' : '') +
+                (syn.bonus > 0 ? ' <span class="pill pill-sage">+' + syn.bonus + '% Sinergi</span>' : '');
+              const statusPill = e.onLeave ? '<span class="pill pill-warn">Cuti</span>' :
+                (e.leaveRequested ? '<span class="pill pill-danger">Minta Cuti!</span>' : '<span class="pill pill-sage">' + esc(HRD.Character.POSE_LABELS[e.pose] || e.pose) + '</span>');
+              return (
+                '<tr>' +
+                  '<td><strong>' + esc(e.name) + '</strong>' + extraTags + '<br><small style="color:#5E6A7C;">' + esc(e.personality.name) + ' • Telat ' + (e.lateCount || 0) + 'x</small></td>' +
+                  '<td>' + esc(e.roleTitle) + ' <span class="pill pill-navy">Lv.' + e.level + '</span></td>' +
+                  '<td>' + statusPill + '</td>' +
+                  '<td><strong>' + e.skill + '</strong></td>' +
+                  '<td>' + Math.round(e.mood) + '% / ' + Math.round(e.energy) + '%</td>' +
+                  '<td><strong>' + e.productivity + '%</strong></td>' +
+                  '<td>' + HRD.Systems.formatIDR(e.salary) + '</td>' +
+                  '<td style="white-space:nowrap;">' +
+                    '<button class="btn btn-teal btn-sm emp-inspect" data-eid="' + e.id + '">Kelola</button> ' +
+                    '<button class="btn btn-secondary btn-sm emp-locate" data-eid="' + e.id + '">Fokus</button>' +
+                  '</td>' +
+                '</tr>'
+              );
+            }).join("") +
+          '</tbody>' +
+        '</table>';
+    }
+
+    c.querySelectorAll(".subtab-btn[data-etab]").forEach(function (b) {
+      b.addEventListener("click", function () { empSubTab = b.getAttribute("data-etab"); HRD.Audio.playClick(); renderEmployeesPanel(c, st); });
+    });
+    if ($("btn-hold-outing")) {
+      $("btn-hold-outing").addEventListener("click", function () {
+        const r = HRD.Systems.holdCompanyOuting();
+        toast(r.ok ? "🏖️ Outing & Family Gathering sukses digelar!" : r.msg, r.ok ? "success" : "warn");
+      });
+    }
+    if ($("btn-panel-open-union")) {
+      $("btn-panel-open-union").addEventListener("click", function () { closePanel(); openUnionDemandModal(); });
+    }
     c.querySelectorAll(".emp-inspect").forEach(function (b) {
       b.addEventListener("click", function () {
         const eid = b.getAttribute("data-eid");
@@ -1382,38 +1552,126 @@ HRD.UI = (function () {
     });
   }
 
-  // 4. TASKS / DIRECTOR MISSIONS PANEL
+  // 4. TASKS, CLIENT TENDERS & ACHIEVEMENTS PANEL (v1.7.0)
   function renderTasksPanel(c, st) {
     const m = st.activeMission;
     const pct = m ? Math.min(100, Math.round((m.progress / Math.max(1, m.target)) * 100)) : 0;
+    const achOwned = st.achievements || [];
+    const achTotal = (HRD.CONFIG.ACHIEVEMENTS || []).length;
 
-    c.innerHTML =
-      '<div class="card" style="display:flex;gap:16px;align-items:center;margin-bottom:14px;background:#FBF8F3;">' +
-        '<canvas id="task-dir-portrait" width="76" height="76" class="portrait-canvas"></canvas>' +
-        '<div>' +
-          '<span class="pill pill-navy" style="margin-bottom:5px;">DIREKTUR UTAMA • PAK HENDRA WIJAYA</span>' +
-          '<p style="font-size:13.5px;font-style:italic;color:#1B2A4A;line-height:1.45;">"' + esc(m ? m.directorQuote : 'Teruskan kinerja hebat Anda!') + '"</p>' +
-        '</div>' +
-      '</div>' +
-      (m ? (
-        '<div class="card" style="margin-bottom:14px;">' +
-          '<div class="card-title">' + esc(m.title) + ' <span class="pill pill-teal">Sisa ' + Math.max(0, m.deadlineDay - st.day) + ' Hari</span></div>' +
-          '<p style="font-size:13px;color:#5E6A7C;margin-bottom:10px;">' + esc(m.desc) + '</p>' +
-          '<div class="progress-track" style="height:10px;"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
-          '<div class="stat-row"><span>Progres Saat Ini</span><strong>' + m.progress + ' / ' + m.target + (m.unit ? (" " + esc(m.unit)) : "") + ' (' + pct + '%)</strong></div>' +
-          '<div class="stat-row"><span>Hadiah Target</span><strong>Anggaran HR +' + HRD.Systems.formatIDR(m.rewardHrBudget) + ' & Reputasi +' + m.rewardRep + '</strong></div>' +
-        '</div>'
-      ) : '') +
-      '<div class="card">' +
-        '<div class="card-title">Arsip Misi Selesai (' + st.completedMissions.length + ')</div>' +
-        (st.completedMissions.length === 0 ? '<p style="font-size:12.5px;color:#5E6A7C;">Belum ada misi yang diselesaikan.</p>' :
-          st.completedMissions.map(function (cm) {
-            return '<div class="stat-row"><span>✓ ' + esc(cm.title) + '</span><strong>Hari ' + cm.completedDay + ' (+' + HRD.Systems.formatIDR(cm.rewardHrBudget) + ')</strong></div>';
-          }).join("")
-        ) +
+    const tabs =
+      '<div class="subtab-row">' +
+        '<button type="button" class="subtab-btn' + (tasksSubTab === "mission" ? " active" : "") + '" data-ttab="mission">🎯 Misi Direktur</button>' +
+        '<button type="button" class="subtab-btn' + (tasksSubTab === "tender" ? " active" : "") + '" data-ttab="tender">📑 Papan Tender Klien' + (st.activeTender ? ' (Aktif)' : '') + '</button>' +
+        '<button type="button" class="subtab-btn' + (tasksSubTab === "achieve" ? " active" : "") + '" data-ttab="achieve">🏅 Pencapaian (' + achOwned.length + '/' + achTotal + ')</button>' +
       '</div>';
 
-    HRD.Renderer.drawCharacterPortrait($("task-dir-portrait"), st.director, "happy");
+    if (tasksSubTab === "tender") {
+      const allPool = [];
+      (st.employees || []).forEach(function (e) { if (!e.onLeave) allPool.push({ id: e.id, name: e.name, loc: "HQ", skill: e.skill, prod: e.productivity }); });
+      (st.branches || []).forEach(function (b) {
+        (b.staff || []).forEach(function (s) { if (!s.onLeave) allPool.push({ id: s.id, name: s.name, loc: b.city, skill: s.skill, prod: s.productivity }); });
+      });
+
+      const at = st.activeTender;
+      const tPct = at ? Math.min(100, Math.round((at.progressPoints / Math.max(1, at.targetPoints)) * 100)) : 0;
+      c.innerHTML = tabs +
+        (at ? (
+          '<div class="card" style="border:2px solid #2F6F73;background:#F4FAFA;margin-bottom:14px;">' +
+            '<div class="card-title">📑 Proyek Aktif: ' + esc(at.title) + ' <span class="pill pill-teal">Sisa ' + at.daysLeft + ' Hari</span></div>' +
+            '<p style="font-size:12px;color:#5E6A7C;margin-bottom:8px;">Klien: <strong>' + esc(at.client) + '</strong> • Tim: ' + esc((at.memberSummary || []).map(function (x) { return x.name.split(" ")[0] + " (" + x.loc + ")"; }).join(", ")) + '</p>' +
+            '<div class="progress-track" style="height:10px;"><div class="progress-fill" style="width:' + tPct + '%"></div></div>' +
+            '<div class="stat-row"><span>Output Proyek</span><strong>' + at.progressPoints + ' / ' + at.targetPoints + ' poin (' + tPct + '%)</strong></div>' +
+            '<div class="stat-row"><span>Hadiah Sukses / Denda Gagal</span><strong>+' + HRD.Systems.formatIDR(at.rewardCash) + ' • Denda -' + HRD.Systems.formatIDR(at.penaltyCash) + '</strong></div>' +
+          '</div>'
+        ) : (
+          '<div class="section-grid-2" style="margin-bottom:14px;">' +
+            '<div class="card">' +
+              '<div class="card-title">1. Pilih Tim Proyek (HQ + Cabang)</div>' +
+              '<div style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;">' +
+                allPool.map(function (p, i) {
+                  return '<label style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;background:#F6F1E7;border-radius:7px;font-size:12px;cursor:pointer;">' +
+                    '<span><input type="checkbox" class="tnd-mem-chk" value="' + p.id + '"' + (i < 3 ? ' checked' : '') + ' style="margin-right:6px;"><strong>' + esc(p.name) + '</strong> <small>[' + esc(p.loc) + ']</small></span>' +
+                    '<span class="pill pill-navy">Sk ' + p.skill + '</span>' +
+                  '</label>';
+                }).join("") +
+              '</div>' +
+            '</div>' +
+            '<div style="display:flex;flex-direction:column;gap:9px;">' +
+              (st.availableTenders || []).map(function (t) {
+                return '<div class="card">' +
+                  '<div class="card-title">' + esc(t.title) + ' <span class="pill pill-teal">' + t.durationDays + ' hr</span></div>' +
+                  '<p style="font-size:11.5px;color:#5E6A7C;margin-bottom:6px;">' + esc(t.desc) + '</p>' +
+                  '<div class="stat-row"><span>Tim & Target</span><strong>' + t.minTeam + '–' + t.maxTeam + ' staf • ' + t.targetPoints + ' poin</strong></div>' +
+                  '<div class="stat-row"><span>Bonus / Penalti</span><strong style="color:#3E8458;">+' + HRD.Systems.formatIDR(t.rewardCash) + '</strong></div>' +
+                  '<button class="btn btn-teal btn-sm full-width btn-take-tender" data-tid="' + t.id + '" style="margin-top:8px;">Ambil Tender & Mulai Proyek</button>' +
+                '</div>';
+              }).join("") +
+            '</div>' +
+          '</div>'
+        )) +
+        '<div class="card">' +
+          '<div class="card-title">🏆 Lemari Piala Tender Selesai (' + (st.completedTenders || []).length + ')</div>' +
+          ((st.completedTenders || []).length === 0 ? '<p style="font-size:12px;color:#5E6A7C;">Belum ada piala tender. Menangkan tender untuk memajang piala emas di Ruang Direktur!</p>' :
+            st.completedTenders.map(function (ct) {
+              return '<div class="stat-row"><span>🏆 <strong>' + esc(ct.trophyName || ct.title) + '</strong></span><strong>Hari ' + ct.day + ' (+' + HRD.Systems.formatIDR(ct.rewardCash) + ')</strong></div>';
+            }).join("")
+          ) +
+        '</div>';
+    } else if (tasksSubTab === "achieve") {
+      c.innerHTML = tabs +
+        '<div class="ach-grid">' +
+          (HRD.CONFIG.ACHIEVEMENTS || []).map(function (a) {
+            const done = achOwned.indexOf(a.id) !== -1;
+            return '<div class="ach-card' + (done ? ' unlocked' : '') + '">' +
+              '<div class="ach-ico">' + a.icon + '</div>' +
+              '<div style="flex:1;">' +
+                '<strong style="font-size:13px;display:block;color:#1B2A4A;">' + esc(a.title) + (done ? ' <span class="pill pill-sage">✓ Terbuka</span>' : ' <span class="pill pill-navy">+' + a.xp + ' XP</span>') + '</strong>' +
+                '<span style="font-size:11.5px;color:#5E6A7C;">' + esc(a.desc) + '</span>' +
+              '</div>' +
+            '</div>';
+          }).join("") +
+        '</div>';
+    } else {
+      c.innerHTML = tabs +
+        '<div class="card" style="display:flex;gap:16px;align-items:center;margin-bottom:14px;background:#FBF8F3;">' +
+          '<canvas id="task-dir-portrait" width="76" height="76" class="portrait-canvas"></canvas>' +
+          '<div>' +
+            '<span class="pill pill-navy" style="margin-bottom:5px;">DIREKTUR UTAMA • PAK HENDRA WIJAYA</span>' +
+            '<p style="font-size:13.5px;font-style:italic;color:#1B2A4A;line-height:1.45;">"' + esc(m ? m.directorQuote : 'Teruskan kinerja hebat Anda!') + '"</p>' +
+          '</div>' +
+        '</div>' +
+        (m ? (
+          '<div class="card" style="margin-bottom:14px;">' +
+            '<div class="card-title">' + esc(m.title) + ' <span class="pill pill-teal">Sisa ' + Math.max(0, m.deadlineDay - st.day) + ' Hari</span></div>' +
+            '<p style="font-size:13px;color:#5E6A7C;margin-bottom:10px;">' + esc(m.desc) + '</p>' +
+            '<div class="progress-track" style="height:10px;"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
+            '<div class="stat-row"><span>Progres Saat Ini</span><strong>' + m.progress + ' / ' + m.target + (m.unit ? (" " + esc(m.unit)) : "") + ' (' + pct + '%)</strong></div>' +
+            '<div class="stat-row"><span>Hadiah Target</span><strong>Anggaran HR +' + HRD.Systems.formatIDR(m.rewardHrBudget) + ' & Reputasi +' + m.rewardRep + '</strong></div>' +
+          '</div>'
+        ) : '') +
+        '<div class="card">' +
+          '<div class="card-title">Arsip Misi Selesai (' + st.completedMissions.length + ')</div>' +
+          (st.completedMissions.length === 0 ? '<p style="font-size:12.5px;color:#5E6A7C;">Belum ada misi yang diselesaikan.</p>' :
+            st.completedMissions.map(function (cm) {
+              return '<div class="stat-row"><span>✓ ' + esc(cm.title) + '</span><strong>Hari ' + cm.completedDay + ' (+' + HRD.Systems.formatIDR(cm.rewardHrBudget) + ')</strong></div>';
+            }).join("")
+          ) +
+        '</div>';
+      HRD.Renderer.drawCharacterPortrait($("task-dir-portrait"), st.director, "happy");
+    }
+
+    c.querySelectorAll(".subtab-btn[data-ttab]").forEach(function (b) {
+      b.addEventListener("click", function () { tasksSubTab = b.getAttribute("data-ttab"); HRD.Audio.playClick(); renderTasksPanel(c, st); });
+    });
+    c.querySelectorAll(".btn-take-tender").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const ids = [];
+        c.querySelectorAll(".tnd-mem-chk:checked").forEach(function (chk) { ids.push(chk.value); });
+        const r = HRD.Systems.startTender(b.getAttribute("data-tid"), ids);
+        toast(r.ok ? ("Proyek '" + r.tender.title + "' resmi dimulai! Klien VIP masuk ke Meeting Room.") : r.msg, r.ok ? "success" : "danger");
+      });
+    });
   }
 
   // 5. EVALUATION PANEL
@@ -1596,10 +1854,40 @@ HRD.UI = (function () {
         closePanel();
       });
     });
+    c.innerHTML +=
+      '<div class="card" style="margin-top:14px;">' +
+        '<div class="card-title">✨ Dekorasi Bebas per Ruangan (Terlihat di Peta 2.5D + Bonus Ruangan)</div>' +
+        '<div class="section-grid-2">' +
+          (HRD.CONFIG.ROOM_DECORS || []).map(function (dc) {
+            const owned = HRD.Systems.hasRoomDecor(dc.id);
+            return '<div class="card-cream">' +
+              '<div class="card-title">' + esc(dc.name) + (owned ? ' <span class="pill pill-sage">Terpasang</span>' : '') + '</div>' +
+              '<p style="font-size:12px;color:#5E6A7C;margin-bottom:9px;">' + esc(dc.desc) + '</p>' +
+              '<button class="btn btn-sm ' + (owned ? 'btn-secondary' : 'btn-teal') + ' btn-buy-decor" data-did="' + dc.id + '"' + (owned ? ' disabled' : '') + '>' +
+                (owned ? 'Sudah Dipajang' : ('Pasang — ' + HRD.Systems.formatIDR(dc.cost))) +
+              '</button>' +
+            '</div>';
+          }).join("") +
+        '</div>' +
+      '</div>';
+
+    c.querySelectorAll(".btn-room-focus").forEach(function (b) {
+      b.addEventListener("click", function () { HRD.Renderer.focusRoom(b.getAttribute("data-rid")); closePanel(); });
+    });
     c.querySelectorAll(".btn-buy-up").forEach(function (b) {
       b.addEventListener("click", function () {
         const r = HRD.Systems.buyOfficeUpgrade(b.getAttribute("data-uid"));
         toast(r.ok ? "Fasilitas kantor berhasil ditingkatkan!" : r.msg, r.ok ? "success" : "danger");
+      });
+    });
+    c.querySelectorAll(".btn-buy-decor").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const r = HRD.Systems.buyRoomDecor(b.getAttribute("data-did"));
+        if (r.ok) {
+          toast("✨ " + r.decor.name + " terpasang di ruangan!", "success");
+          HRD.Renderer.focusRoom(r.decor.room);
+          closePanel();
+        } else toast(r.msg, "danger");
       });
     });
   }
@@ -2454,6 +2742,127 @@ HRD.UI = (function () {
     });
   }
 
+  function openSeasonalEventModal() {
+    const st = HRD.Systems.getState();
+    if (!st || !st.activeSeasonalEvent) return;
+    const ev = st.activeSeasonalEvent;
+    $("event-kicker").textContent = "📅 KALENDER TAHUNAN PERUSAHAAN";
+    $("event-title").textContent = ev.title;
+    $("event-content").innerHTML =
+      '<div style="display:flex;gap:14px;align-items:center;margin-bottom:14px;">' +
+        '<canvas id="seas-portrait" width="68" height="68" class="portrait-canvas"></canvas>' +
+        '<p style="font-size:13.5px;line-height:1.5;color:#1B2A4A;">' + esc(ev.desc) + '</p>' +
+      '</div>' +
+      '<div class="choice-list">' +
+        ev.choices.map(function (ch, idx) {
+          return '<button class="choice-card btn-seas-choice" data-idx="' + idx + '"><strong>' + (idx + 1) + '. ' + esc(ch.label) + '</strong><span>' + esc(ch.hint) + '</span></button>';
+        }).join("") +
+      '</div>';
+    $("event-backdrop").classList.remove("hidden");
+    HRD.Renderer.drawCharacterPortrait($("seas-portrait"), st.director, "happy");
+    $("event-content").querySelectorAll(".btn-seas-choice").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const r = HRD.Systems.resolveSeasonalEvent(parseInt(b.getAttribute("data-idx"), 10));
+        if (r.ok) { closeEventModal(); toast(r.resultText, "success"); }
+        else toast(r.msg, "danger");
+      });
+    });
+  }
+
+  function openSocialEventModal() {
+    const st = HRD.Systems.getState();
+    if (!st || !st.activeSocialEvent) return;
+    const ev = st.activeSocialEvent;
+    const e1 = st.employees.find(function (e) { return e.id === ev.emp1Id; });
+    $("event-kicker").textContent = "💞 " + ev.category;
+    $("event-title").textContent = ev.title;
+    $("event-content").innerHTML =
+      '<div style="display:flex;gap:14px;align-items:center;margin-bottom:14px;">' +
+        '<canvas id="soc-portrait" width="68" height="68" class="portrait-canvas"></canvas>' +
+        '<p style="font-size:13.5px;line-height:1.5;color:#1B2A4A;">' + esc(ev.desc) + '</p>' +
+      '</div>' +
+      '<div class="choice-list">' +
+        ev.choices.map(function (ch, idx) {
+          return '<button class="choice-card btn-soc-choice" data-idx="' + idx + '"><strong>' + (idx + 1) + '. ' + esc(ch.label) + '</strong><span>' + esc(ch.hint) + '</span></button>';
+        }).join("") +
+      '</div>';
+    $("event-backdrop").classList.remove("hidden");
+    HRD.Renderer.drawCharacterPortrait($("soc-portrait"), e1 || st.hrManager, "neutral");
+    $("event-content").querySelectorAll(".btn-soc-choice").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const r = HRD.Systems.resolveSocialEvent(parseInt(b.getAttribute("data-idx"), 10));
+        if (r.ok) { closeEventModal(); toast(r.resultText, "success"); }
+        else toast(r.msg, "danger");
+      });
+    });
+  }
+
+  function openUnionDemandModal() {
+    const st = HRD.Systems.getState();
+    if (!st || !st.union || !st.union.activeDemand) {
+      empSubTab = "union";
+      openPanel("employees");
+      return;
+    }
+    const dem = st.union.activeDemand;
+    $("event-kicker").textContent = "✊ PERUNDINGAN FORUM / SERIKAT KARYAWAN (KEPUASAN " + st.union.satisfaction + "%)";
+    $("event-title").textContent = dem.title;
+    $("event-content").innerHTML =
+      '<div style="display:flex;gap:14px;align-items:center;margin-bottom:14px;">' +
+        '<canvas id="un-portrait" width="68" height="68" class="portrait-canvas"></canvas>' +
+        '<p style="font-size:13.5px;line-height:1.5;color:#1B2A4A;">' + esc(dem.desc) + '</p>' +
+      '</div>' +
+      '<div class="choice-list">' +
+        dem.choices.map(function (ch, idx) {
+          return '<button class="choice-card btn-un-choice" data-idx="' + idx + '"><strong>' + (idx + 1) + '. ' + esc(ch.label) + '</strong><span>' + esc(ch.hint) + '</span></button>';
+        }).join("") +
+      '</div>';
+    $("event-backdrop").classList.remove("hidden");
+    const vis = (st.visitors || []).find(function (v) { return v.visitorType === "union"; });
+    HRD.Renderer.drawCharacterPortrait($("un-portrait"), vis || st.hrManager, "neutral");
+    $("event-content").querySelectorAll(".btn-un-choice").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const r = HRD.Systems.resolveUnionDemand(parseInt(b.getAttribute("data-idx"), 10));
+        if (r.ok) { closeEventModal(); toast(r.resultText, "success"); }
+        else toast(r.msg, "danger");
+      });
+    });
+  }
+
+  function openProbationModal(empId) {
+    const ch = findCharById(empId);
+    if (!ch) return;
+    $("event-kicker").textContent = "📝 EVALUASI AKHIR MASA PROBATION (3 HARI)";
+    $("event-title").textContent = ch.name + " (" + ch.roleTitle + ")";
+    $("event-content").innerHTML =
+      '<div style="display:flex;gap:14px;align-items:center;margin-bottom:12px;">' +
+        '<canvas id="prob-portrait" width="72" height="72" class="portrait-canvas"></canvas>' +
+        '<div>' +
+          '<p style="font-size:13px;color:#1B2A4A;line-height:1.45;">Masa percobaan 3 hari telah selesai! Periksa kinerja asli & kedisiplinan sebelum mengangkatnya sebagai karyawan tetap.</p>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card-cream" style="margin-bottom:12px;">' +
+        '<div class="stat-row"><span>Skill / Produktivitas</span><strong>' + ch.skill + ' • ' + ch.productivity + '%</strong></div>' +
+        '<div class="stat-row"><span>Track Record Hadir</span><strong>Telat ' + (ch.lateCount || 0) + 'x • SP ' + (ch.warnings || 0) + '</strong></div>' +
+        '<div class="stat-row"><span>Kejujuran CV</span><strong>' + (ch.honest === false ? '<span style="color:#C54B4B;">Terindikasi Manipulasi CV!</span>' : '<span style="color:#3E8458;">Jujur & Konsisten</span>') + '</strong></div>' +
+      '</div>' +
+      '<div class="choice-list">' +
+        '<button class="choice-card btn-prob-dec" data-dec="confirm"><strong>1. ✓ Angkat Menjadi Karyawan Tetap</strong><span>Mood +14, Loyalitas +16, & resmi bergabung penuh.</span></button>' +
+        '<button class="choice-card btn-prob-dec" data-dec="release" style="border-color:#C54B4B;"><strong style="color:#C54B4B;">2. ✕ Tidak Diperpanjang (Akhiri Probation)</strong><span>Keluar sopan lewat Pintu Resepsionis dengan 0 penalti reputasi!</span></button>' +
+      '</div>';
+    $("event-backdrop").classList.remove("hidden");
+    HRD.Renderer.drawCharacterPortrait($("prob-portrait"), ch, "neutral");
+    $("event-content").querySelectorAll(".btn-prob-dec").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const dec = b.getAttribute("data-dec");
+        HRD.Systems.resolveProbation(ch.id, dec);
+        closeEventModal();
+        if (dec === "release") closeInspector();
+        toast(dec === "confirm" ? (ch.name + " resmi diangkat Karyawan Tetap!") : (ch.name + " dilepas tanpa penalti reputasi."), dec === "confirm" ? "success" : "info");
+      });
+    });
+  }
+
   function openDramaModal() {
     const st = HRD.Systems.getState();
     if (!st || !st.activeDrama) return;
@@ -2624,6 +3033,10 @@ HRD.UI = (function () {
     openDramaModal: openDramaModal,
     openCrisisModal: openCrisisModal,
     openLateHearingModal: openLateHearingModal,
+    openProbationModal: openProbationModal,
+    openUnionDemandModal: openUnionDemandModal,
+    openSeasonalEventModal: openSeasonalEventModal,
+    openSocialEventModal: openSocialEventModal,
     closeAllModals: closeAllModals,
     selectCharacter: selectCharacter,
     getSelectedCharId: function () { return selectedCharId; },

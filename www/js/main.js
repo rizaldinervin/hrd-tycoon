@@ -64,6 +64,14 @@ window.HRD = window.HRD || {};
         HRD.UI.openInterviewModal(hitBadge.char.id);
       } else if (hitBadge.type === "late_hearing") {
         HRD.UI.openLateHearingModal(hitBadge.char.id);
+      } else if (hitBadge.type === "probation") {
+        HRD.UI.openProbationModal(hitBadge.char.id);
+      } else if (hitBadge.type === "vip_crisis") {
+        HRD.UI.openCrisisModal();
+      } else if (hitBadge.type === "vip_union") {
+        HRD.UI.openUnionDemandModal();
+      } else if (hitBadge.type && hitBadge.type.indexOf("vip_") === 0) {
+        HRD.UI.selectCharacter(hitBadge.char.id);
       } else if (hitBadge.type === "drama") {
         HRD.UI.openDramaModal();
       } else if (hitBadge.type === "leave" || hitBadge.type === "branch_issue") {

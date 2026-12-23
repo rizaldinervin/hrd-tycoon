@@ -1124,6 +1124,77 @@ HRD.DATA = {
     }
   ],
 
+
+  // Collective Bargaining Proposals from Serikat / Forum Karyawan Grup (v1.7.0)
+  UNION_DEMANDS: [
+    {
+      id: "un_salary",
+      title: "Penyesuaian Gaji & Inflasi Tahunan",
+      desc: "Perwakilan Serikat Karyawan mengajukan penyesuaian upah berkala seluruh grup menyusul kenaikan biaya hidup.",
+      choices: [
+        { label: "Setujui Penyesuaian Penuh (+6% Gaji & Rp 6 Jt Kas)", hint: "Kepuasan serikat melonjak +24, moral seluruh tim naik drastis!", effects: { cash: -6000000, salaryPct: 0.06, unionSat: 24, allMood: 12, rep: 4, xp: 65 }, result: "Serikat menyambut hangat! Seluruh kantor dan cabang bekerja dengan semangat baru." },
+        { label: "Kompromi Bonus Tunjangan Sekali Bayar (Rp 5 Jt HR)", hint: "Tanpa menaikkan beban payroll tetap; kepuasan serikat +12.", effects: { hrBudget: -5000000, unionSat: 12, allMood: 6, rep: 2, xp: 50 }, result: "Perwakilan serikat menerima kompromi tunjangan khusus periode ini." },
+        { label: "Tolak Tuntutan (Efisiensi Ketat)", hint: "Hemat kas, tetapi kepuasan serikat jatuh -24 dan rawan mogok serentak!", effects: { unionSat: -24, allMood: -10, rep: -3, xp: 15 }, result: "Perwakilan serikat keluar dengan wajah kecewa. Suasana tegang di beberapa cabang!" }
+      ]
+    },
+    {
+      id: "un_bpjs",
+      title: "Tunjangan Kesehatan & BPJS Plus Grup",
+      desc: "Forum Karyawan meminta jaminan kesehatan kelas eksekutif untuk karyawan tetap HQ dan cabang.",
+      choices: [
+        { label: "Aktifkan Paket Kesehatan BPJS Plus (Rp 9 Jt Kas)", hint: "Permanen! Energi tim pulih lebih cepat, kepuasan serikat +22, reputasi +5.", effects: { cash: -9000000, unlockHealth: true, unionSat: 22, allMood: 10, rep: 5, xp: 70 }, result: "Program Kesehatan Plus resmi berlaku! Loyalitas seluruh grup meroket." },
+        { label: "Subsidi Medical Check-Up Tahunan (Rp 4 Jt HR)", hint: "Kompromi moderat yang menjaga hubungan baik (+11 kepuasan).", effects: { hrBudget: -4000000, unionSat: 11, allMood: 5, rep: 2, xp: 45 }, result: "Karyawan mengapresiasi program medical check-up tahunan." },
+        { label: "Tunda Hingga Tahun Depan", hint: "Hemat anggaran tapi menurunkan kepuasan serikat -18.", effects: { unionSat: -18, allMood: -7, rep: -2, xp: 10 }, result: "Forum menilai manajemen kurang peduli pada kesejahteraan kesehatan." }
+      ]
+    },
+    {
+      id: "un_wfh",
+      title: "Usulan Kebijakan Hybrid / WFH Hari Jumat",
+      desc: "Karyawan lintas divisi mengusulkan fleksibilitas kerja hybrid di hari Jumat untuk menekan burnout.",
+      choices: [
+        { label: "Sahkan Kebijakan Hybrid Jumat (Gratis!)", hint: "Kelelahan kerja berkurang 12% permanen, kepuasan serikat +20, namun omzet -3%.", effects: { unlockWfh: true, unionSat: 20, allMood: 14, rep: 4, xp: 60 }, result: "Kebijakan Hybrid Jumat disambut sorak gembira! Employer branding ikut melonjak." },
+        { label: "Uji Coba Fleksibel Jam Masuk + Traktir Jumat (Rp 2,5 Jt HR)", hint: "Jalan tengah tanpa mengubah jam kantor (+10 kepuasan).", effects: { hrBudget: -2500000, unionSat: 10, allMood: 7, rep: 2, xp: 45 }, result: "Tim senang dengan fleksibilitas baru dan kopi Jumat sore." },
+        { label: "Tolak — Wajib Hadir Penuh di Kantor", hint: "Produktivitas tetap maksimal, tapi kepuasan serikat turun -16.", effects: { unionSat: -16, allMood: -6, xp: 15 }, result: "Sebagian karyawan kecewa meski tetap mematuhi aturan." }
+      ]
+    },
+    {
+      id: "un_welfare",
+      title: "Dana Rekreasi, Pantry & Outing Grup",
+      desc: "Serikat mengusulkan alokasi dana khusus untuk kegiatan kebersamaan dan fasilitas istirahat.",
+      choices: [
+        { label: "Alokasikan Dana Rekreasi Penuh (Rp 5,5 Jt HR)", hint: "Kepuasan serikat +20, moral +12, dan hubungan antar karyawan menghangat.", effects: { hrBudget: -5500000, unionSat: 20, allMood: 12, allRel: 10, rep: 3, xp: 60 }, result: "Suasana lintas divisi jauh lebih akrab dan kolaboratif!" },
+        { label: "Beri Subsidi Pantry Bulanan (Rp 2,5 Jt HR)", hint: "Kompromi hemat dengan kepuasan serikat +10.", effects: { hrBudget: -2500000, unionSat: 10, allMood: 5, rep: 1, xp: 40 }, result: "Pantry kantor dan cabang kini makin lengkap." },
+        { label: "Tolak Karena Prioritas Ekspansi", hint: "Hemat HR budget tapi kepuasan serikat -18.", effects: { unionSat: -18, allMood: -6, rep: -2, xp: 10 }, result: "Ketidakpuasan mulai terasa di ruang istirahat." }
+      ]
+    }
+  ],
+
+  // Office Relationship Dynamics: Cinlok (Office Romance) & Kubu Kantor (Cliques) (v1.7.0)
+  SOCIAL_EVENTS: [
+    {
+      id: "soc_cinlok",
+      title: "💞 Dinamika Cinlok (Cinta Lokasi) di Kantor!",
+      category: "RELASI KANTOR",
+      desc: "{emp1} dan {emp2} kedapatan menjalin hubungan spesial (cinlok) setelah sering satu proyek. Rekan lain mulai memperhatikan apakah ini memengaruhi objektivitas kerja.",
+      choices: [
+        { label: "Izinkan Secara Profesional (Aturan Etika Kerja)", hint: "Mood & loyalitas keduanya +14, sinergi tim +12, selama tidak mengganggu target.", effects: { setCinlok: true, mood1: 14, mood2: 14, loyalty1: 12, loyalty2: 12, rel: 18, rep: 2, xp: 45 }, result: "{emp1} & {emp2} berkomitmen menjaga profesionalisme; energi positif mereka menular ke tim!" },
+        { label: "Pisahkan Meja / Rotasi Penugasan Secara Halus", hint: "Jaga objektivitas penuh (+4 Reputasi), meski keduanya sedikit canggung (-4 Mood).", effects: { separateDesk: true, setCinlok: true, mood1: -4, mood2: -4, rep: 4, xp: 40 }, result: "Posisi duduk diatur ulang dengan elegan; seluruh tim menilai HRD adil & profesional." },
+        { label: "Tegur Keras & Larang Hubungan Pribadi di Kantor", hint: "Disiplin ketat, namun moral & loyalitas keduanya merosot drastis.", effects: { mood1: -16, mood2: -16, loyalty1: -16, loyalty2: -16, allMood: -3, rep: -2, xp: 15 }, result: "Suasana ruangan menjadi kaku dan {emp1} & {emp2} kehilangan semangat kerja." }
+      ]
+    },
+    {
+      id: "soc_clique",
+      title: "⚡ Terbentuknya Kubu / Klik Antar Karyawan!",
+      category: "BUDAYA TIM",
+      desc: "Hubungan {emp1} dan {emp2} memanas hingga memicu dua kubu kecil yang enggan saling membantu saat jam sibuk.",
+      choices: [
+        { label: "Gelar Sesi Team Bonding & Rotasi Pair Kerja (Rp 1,8 Jt HR)", hint: "Cairkan sekat kubu (+22 Relasi, +9 Moral semua staf, +3 Reputasi).", effects: { hrBudget: -1800000, rel: 22, allMood: 9, rep: 3, xp: 55 }, result: "Sekat kubu mencair! Kolaborasi lintas meja kembali kompak." },
+        { label: "Mediasi Terbuka di Meeting Room", hint: "Gratis, memulihkan relasi +14 dan menjaga produktivitas.", effects: { rel: 14, mood1: 5, mood2: 5, rep: 2, xp: 40 }, result: "{emp1} dan {emp2} sepakat mengesampingkan ego demi target bersama." },
+        { label: "Biarkan Kompetisi Internal Berjalan", hint: "Produktivitas sedikit naik, tapi relasi makin retak (-12) & rawan drama.", effects: { rel: -12, allMood: -5, rep: -3, xp: 10 }, result: "Ketegangan antar kubu makin terasa di lorong kantor." }
+      ]
+    }
+  ],
+
   TUTORIAL_STEPS: [
     {
       title: "Selamat Datang, HRD Manager!",
