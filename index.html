@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1B2A4A" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <title>HRD Simulator: Office Life Tycoon</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- ================= MAIN MENU OVERLAY ================= -->
+  <div id="main-menu" class="menu-overlay">
+    <div class="menu-bg-art" aria-hidden="true">
+      <div class="menu-grid-pattern"></div>
+      <div class="menu-glow glow-1"></div>
+      <div class="menu-glow glow-2"></div>
+    </div>
+    <div class="menu-card">
+      <div class="menu-brand">
+        <div class="brand-badge">
+          <svg viewBox="0 0 40 40" width="38" height="38" fill="none">
+            <rect width="40" height="40" rx="10" fill="#1B2A4A"/>
+            <path d="M10 28V14L20 9L30 14V28H23V21H17V28H10Z" fill="#EFE6D5"/>
+            <rect x="18" y="13" width="4" height="4" rx="1" fill="#7D9B84"/>
+            <rect x="12" y="17" width="3" height="3" rx="0.5" fill="#2F6F73"/>
+            <rect x="25" y="17" width="3" height="3" rx="0.5" fill="#2F6F73"/>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-kicker">MODERN 2.5D OFFICE MANAGEMENT SIMULATION</span>
+          <h1>HRD Simulator</h1>
+          <p class="brand-subtitle">Office Life Tycoon</p>
+        </div>
+      </div>
+
+      <p class="menu-tagline">
+        Pimpin departemen HRD dari kantor rintisan hingga perusahaan besar. Rekrut talenta terbaik, hadapi drama kantor, jaga moral tim, dan penuhi target Direktur.
+      </p>
+
+      <div class="menu-actions">
+        <button id="btn-menu-continue" class="btn btn-primary btn-lg" disabled>
+          <span class="btn-ico">▶</span>
+          <span>Lanjutkan Permainan <small id="continue-meta">Belum ada progres tersimpan</small></span>
+        </button>
+        <button id="btn-menu-new" class="btn btn-teal btn-lg">
+          <span class="btn-ico">✦</span>
+          <span>Permainan Baru</span>
+        </button>
+        <div class="menu-row-2">
+          <button id="btn-menu-load" class="btn btn-secondary">Muat Simpanan</button>
+          <button id="btn-menu-settings" class="btn btn-secondary">Pengaturan</button>
+        </div>
+        <button id="btn-menu-credits" class="btn btn-ghost">Kredit & Panduan</button>
+      </div>
+
+      <div class="menu-footer">
+        <span>Build v1.8.0 Android Edition &bull; Rebalance Ketat + Anti-Spam Cabang + Dokumen HQ + Kotak Masuk</span>
+        <span>Kontrol Android: Geser 1 Jari &bull; Cubit 2 Jari Zoom &bull; Tap Karakter/Ruangan</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= GAME STAGE & HUD ================= -->
+  <div id="game-shell" class="game-shell hidden">
+    <!-- Main 2.5D Isometric Canvas -->
+    <canvas id="office-canvas"></canvas>
+
+    <!-- Hover Tooltip on Canvas -->
+    <div id="canvas-tooltip" class="canvas-tooltip hidden"></div>
+
+    <!-- TOP HUD BAR -->
+    <header id="top-hud" class="top-hud">
+      <div class="hud-group hud-company">
+        <button id="btn-hud-menu" class="icon-btn" title="Menu Utama / Simpan">☰</button>
+        <div class="company-pill">
+          <strong id="hud-company-name">PT Nusantara Karya</strong>
+          <span id="hud-stage-badge" class="stage-tag">Small Office</span>
+        </div>
+        <button id="btn-hud-career" class="career-pill-btn" title="Lihat Jenjang Karier HRD & Multi-Cabang">
+          <span id="hud-career-title" class="career-pill-title">Lv.1 Magang HR</span>
+          <span class="career-xp-track"><span id="hud-career-xp-bar" class="career-xp-fill" style="width:0%"></span></span>
+          <span id="hud-career-meta" class="career-pill-meta">0/140 XP</span>
+        </button>
+      </div>
+
+      <div class="hud-group hud-clock">
+        <div class="clock-readout">
+          <span id="hud-day">Hari 1</span>
+          <strong id="hud-time">08:00</strong>
+        </div>
+        <div class="speed-controls" role="group" aria-label="Kecepatan Simulasi">
+          <button id="btn-speed-0" class="speed-btn" data-speed="0" title="Jeda (Spasi)">❚❚</button>
+          <button id="btn-speed-1" class="speed-btn active" data-speed="1" title="Kecepatan 1x">1x</button>
+          <button id="btn-speed-2" class="speed-btn" data-speed="2" title="Kecepatan 2x">2x</button>
+          <button id="btn-speed-3" class="speed-btn" data-speed="3" title="Kecepatan 3x">3x</button>
+        </div>
+      </div>
+
+      <div class="hud-group hud-metrics">
+        <div class="metric-chip" title="Kas Perusahaan (Operasional, Gaji, Ekspansi)">
+          <span class="m-label">Kas Perusahaan</span>
+          <strong id="hud-cash">Rp 55.000.000</strong>
+        </div>
+        <div class="metric-chip accent-teal" title="Anggaran HRD (Rekrutmen, Pelatihan, Bonus)">
+          <span class="m-label">Anggaran HR</span>
+          <strong id="hud-hr-budget">Rp 15.000.000</strong>
+        </div>
+        <div class="metric-chip" title="Reputasi Perusahaan (0-100)">
+          <span class="m-label">Reputasi</span>
+          <strong id="hud-reputation">60</strong>
+        </div>
+        <div class="metric-chip" title="Rata-rata Produktivitas Karyawan">
+          <span class="m-label">Produktivitas</span>
+          <strong id="hud-productivity">72%</strong>
+        </div>
+        <div class="metric-chip" title="Moral / Mood Rata-rata Karyawan">
+          <span class="m-label">Moral Tim</span>
+          <strong id="hud-morale">78%</strong>
+        </div>
+      </div>
+
+      <div class="hud-group hud-quick">
+        <button id="btn-hud-audio" class="icon-btn" title="Bisukan / Aktifkan Suara">🔊</button>
+        <button id="btn-hud-save" class="icon-btn" title="Simpan Cepat">💾</button>
+        <button id="btn-hud-help" class="icon-btn" title="Panduan Singkat">?</button>
+      </div>
+    </header>
+
+    <!-- LOCATION SWITCHER BAR (HQ & Owned Branches) -->
+    <div id="location-switcher" class="location-switcher hidden" aria-label="Pilih Lokasi Kantor"></div>
+
+    <!-- CLOSING COMMUTE BANNER -->
+    <div id="commute-banner" class="commute-banner hidden">
+      <span id="commute-banner-text">🌙 17:00 Jam Pulang — Semua berjalan keluar lewat Pintu Resepsionis...</span>
+      <button id="btn-skip-commute" class="btn btn-teal btn-sm">⏭️ Besok Pagi</button>
+    </div>
+
+    <!-- LEFT FLOATING WIDGET: ACTIVE DIRECTOR MISSION + ROOM NAVIGATOR -->
+    <aside class="left-rail">
+      <div id="mission-widget" class="glass-card mission-widget">
+        <div class="widget-head">
+          <span class="badge-dot"></span>
+          <span>Target Direktur</span>
+          <button id="btn-open-director" class="mini-link">Detail</button>
+        </div>
+        <div id="hud-mission-title" class="mission-title">Memuat target...</div>
+        <div class="progress-track">
+          <div id="hud-mission-bar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div class="mission-meta">
+          <span id="hud-mission-progress">0 / 1</span>
+          <span id="hud-mission-deadline">Sisa 3 hari</span>
+        </div>
+      </div>
+
+      <div class="glass-card room-nav-widget">
+        <div class="widget-head">
+          <span>Peta Ruangan</span>
+          <div class="cam-mini-btns">
+            <button id="btn-cam-zoom-in" title="Perbesar">+</button>
+            <button id="btn-cam-zoom-out" title="Perkecil">−</button>
+            <button id="btn-cam-reset" title="Reset Kamera">◎</button>
+          </div>
+        </div>
+        <div id="room-nav-list" class="room-nav-list"></div>
+      </div>
+    </aside>
+
+    <!-- RIGHT FLOATING WIDGET: LIVE OFFICE ACTIVITY & ALERTS -->
+    <aside class="right-rail">
+      <div id="market-widget" class="glass-card market-widget">
+        <div class="widget-head" style="margin-bottom:2px;">
+          <span id="hud-market-title">⚖️ Pasar Stabil</span>
+          <span id="hud-diff-pill" class="count-pill">Menantang</span>
+        </div>
+        <div id="hud-market-desc" style="font-size:10.5px;color:#5E6A7C;line-height:1.3;">Ekonomi normal.</div>
+      </div>
+
+      <div id="crisis-banner" class="crisis-alert hidden">
+        <div class="crisis-alert-head">
+          <span class="pulse-dot"></span>
+          <strong>🚨 KRISIS DARURAT</strong>
+          <span id="crisis-timer-pill" class="crisis-timer">45d</span>
+        </div>
+        <p id="crisis-alert-text">Krisis membutuhkan keputusan cepat!</p>
+        <button id="btn-open-active-crisis" class="btn btn-danger btn-sm full-width">Tangani Sekarang!</button>
+      </div>
+
+      <div id="inbox-widget" class="glass-card inbox-widget">
+        <div class="widget-head" style="margin-bottom:5px;">
+          <span>📬 Kotak Masuk HRD</span>
+          <span id="inbox-count-pill" class="inbox-badge-num zero">0</span>
+        </div>
+        <div id="inbox-preview" class="inbox-preview-list">
+          <span style="font-size:11px;color:#5E6A7C;">Tidak ada agenda tertunda.</span>
+        </div>
+        <button id="btn-open-inbox" class="btn btn-teal btn-sm full-width" style="margin-top:6px;">Buka Kotak Masuk</button>
+      </div>
+
+      <div class="glass-card activity-widget">
+        <div class="widget-head">
+          <span>Aktivitas Kantor</span>
+          <span id="hud-headcount" class="count-pill">3 / 6 Meja</span>
+        </div>
+        <ul id="activity-feed" class="activity-feed"></ul>
+      </div>
+    </aside>
+
+    <!-- EMPLOYEE / CANDIDATE INSPECTOR DRAWER (RIGHT SLIDE-OVER) -->
+    <aside id="inspector-drawer" class="inspector-drawer hidden">
+      <div class="drawer-head">
+        <div class="inspector-identity">
+          <canvas id="inspector-portrait" width="80" height="80" class="portrait-canvas"></canvas>
+          <div>
+            <h3 id="insp-name">Nama Karyawan</h3>
+            <p id="insp-role">Jabatan &bull; Departemen</p>
+            <span id="insp-pose-badge" class="pose-pill">Bekerja</span>
+          </div>
+        </div>
+        <button id="btn-close-inspector" class="icon-btn-sm" title="Tutup">✕</button>
+      </div>
+      <div id="inspector-body" class="drawer-body"></div>
+    </aside>
+
+    <!-- BOTTOM ACTION DOCK -->
+    <nav id="action-dock" class="action-dock" aria-label="Menu Aksi HRD">
+      <button class="dock-btn" data-panel="recruitment">
+        <span class="dock-ico">📢</span>
+        <span class="dock-lbl">Rekrutmen</span>
+      </button>
+      <button class="dock-btn" data-panel="candidates">
+        <span class="dock-ico">🗂️</span>
+        <span class="dock-lbl">Kandidat</span>
+        <span id="badge-candidates" class="dock-badge hidden">0</span>
+      </button>
+      <button class="dock-btn" data-panel="employees">
+        <span class="dock-ico">👥</span>
+        <span class="dock-lbl">Karyawan</span>
+        <span id="badge-employees" class="dock-badge hidden">0</span>
+      </button>
+      <button class="dock-btn" data-panel="tasks">
+        <span class="dock-ico">🎯</span>
+        <span class="dock-lbl">Misi</span>
+        <span id="badge-tasks" class="dock-badge hidden">1</span>
+      </button>
+      <button class="dock-btn" data-panel="evaluation">
+        <span class="dock-ico">📋</span>
+        <span class="dock-lbl">Evaluasi</span>
+      </button>
+      <button class="dock-btn" data-panel="training">
+        <span class="dock-ico">🎓</span>
+        <span class="dock-lbl">Pelatihan</span>
+      </button>
+      <button class="dock-btn" data-panel="finance">
+        <span class="dock-ico">💼</span>
+        <span class="dock-lbl">Keuangan</span>
+      </button>
+      <button class="dock-btn" data-panel="office">
+        <span class="dock-ico">🏢</span>
+        <span class="dock-lbl">Kantor</span>
+      </button>
+      <button class="dock-btn" data-panel="career">
+        <span class="dock-ico">🏆</span>
+        <span class="dock-lbl">Karier</span>
+        <span id="badge-career" class="dock-badge hidden">!</span>
+      </button>
+      <button class="dock-btn" data-panel="company">
+        <span class="dock-ico">📈</span>
+        <span class="dock-lbl">Perusahaan</span>
+      </button>
+      <button class="dock-btn" data-panel="settings">
+        <span class="dock-ico">⚙️</span>
+        <span class="dock-lbl">Pengaturan</span>
+      </button>
+    </nav>
+
+  </div>
+
+  <!-- TOAST NOTIFICATIONS (Always on top of Main Menu & Modals) -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- ================= MANAGEMENT PANEL MODAL ================= -->
+  <div id="panel-backdrop" class="modal-backdrop hidden">
+    <div id="panel-modal" class="modal-window">
+      <div class="modal-header">
+        <div>
+          <h2 id="panel-title">Panel</h2>
+          <p id="panel-subtitle" class="modal-subtitle"></p>
+        </div>
+        <button id="btn-close-panel" class="icon-btn-sm" title="Tutup (Esc)">✕</button>
+      </div>
+      <div id="panel-content" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= INTERVIEW STUDIO MODAL ================= -->
+  <div id="interview-backdrop" class="modal-backdrop hidden">
+    <div class="modal-window modal-wide">
+      <div class="modal-header modal-header-navy">
+        <div>
+          <span class="kicker-light">INTERVIEW ROOM &bull; SESI INTERAKTIF</span>
+          <h2 id="iv-header-title">Wawancara Kandidat</h2>
+        </div>
+        <button id="btn-close-interview" class="icon-btn-sm light" title="Tunda Wawancara">✕</button>
+      </div>
+      <div id="interview-content" class="modal-body interview-grid"></div>
+    </div>
+  </div>
+
+  <!-- ================= DRAMA / DIRECTOR DIALOG MODAL ================= -->
+  <div id="event-backdrop" class="modal-backdrop hidden">
+    <div class="modal-window modal-medium">
+      <div id="event-modal-header" class="modal-header modal-header-navy">
+        <div>
+          <span id="event-kicker" class="kicker-light">KEJADIAN KANTOR</span>
+          <h2 id="event-title">Judul Kejadian</h2>
+        </div>
+        <button id="btn-close-event" class="icon-btn-sm light">✕</button>
+      </div>
+      <div id="event-content" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= SAVE / LOAD / CREDITS MODAL ================= -->
+  <div id="system-backdrop" class="modal-backdrop hidden">
+    <div class="modal-window modal-medium">
+      <div class="modal-header">
+        <div>
+          <h2 id="system-modal-title">Simpan & Muat</h2>
+          <p id="system-modal-subtitle" class="modal-subtitle"></p>
+        </div>
+        <button id="btn-close-system" class="icon-btn-sm">✕</button>
+      </div>
+      <div id="system-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= TUTORIAL OVERLAY ================= -->
+  <div id="tutorial-card" class="tutorial-card hidden">
+    <div class="tutorial-step-tag" id="tut-step-tag">PANDUAN 1/5</div>
+    <h4 id="tut-title">Selamat Datang, HRD Manager!</h4>
+    <p id="tut-desc"></p>
+    <div class="tutorial-actions">
+      <button id="btn-tut-skip" class="btn btn-ghost btn-sm">Lewati</button>
+      <button id="btn-tut-next" class="btn btn-teal btn-sm">Lanjut →</button>
+    </div>
+  </div>
+
+  <!-- Modular Scripts (file:// safe, strict dependency order) -->
+  <script src="js/config.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/pathfinding.js"></script>
+  <script src="js/character.js"></script>
+  <script src="js/caricature.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/systems.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

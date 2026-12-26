@@ -1,0 +1,82 @@
+name: Build Android APK (HRD Simulator v1.8.0 — Update In-Place)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Restore Persistent Keystore (Secret or Repo)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p signing
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > signing/hrd-fixed-debug.jks
+            echo "Loaded persistent keystore from GitHub Secrets (ArtaVault-style)"
+          elif [ -f signing/hrd-fixed-debug.jks ]; then
+            echo "Using repository persistent keystore signing/hrd-fixed-debug.jks"
+          else
+            echo "ERROR: Keystore signing/hrd-fixed-debug.jks tidak ditemukan!"
+            exit 1
+          fi
+
+      - name: Install Capacitor dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Generate Android project via Capacitor
+        run: |
+          rm -rf android
+          npx cap add android
+
+      - name: Apply landscape, fullscreen, icons, fixed keystore & versionCode
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: node scripts/patch-android.js
+
+      - name: Sync web assets (www -> android)
+        run: npx cap sync android
+
+      - name: Ensure Android SDK Platform 34 (if missing)
+        run: |
+          if [ -n "$ANDROID_HOME" ] && [ ! -d "$ANDROID_HOME/platforms/android-34" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
+
+      - name: Build Update-Compatible APK with Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../HRD-Simulator-v1.8.0.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HRD-Simulator-v1.8.0-APK
+          path: HRD-Simulator-v1.8.0.apk
+          retention-days: 30

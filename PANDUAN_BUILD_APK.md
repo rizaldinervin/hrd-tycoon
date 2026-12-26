@@ -1,23 +1,25 @@
-# Panduan Build & Update APK — HRD Simulator: Office Life Tycoon v1.7.0
+# Panduan Build & Update APK — HRD Simulator: Office Life Tycoon v1.8.0
 
-## Pembaruan Utama v1.7.0
-1. **Kalender Tahunan & Momen Khas Indonesia:** Siklus 12 bulan (`Januari`–`Desember`, 1 bulan = 5 hari kerja) memicu **Musim THR & Cuti Mudik** (April), **Outing / Family Gathering** (Juli + tombol opsional di menu *Karyawan*), serta **Pajak Tutup Buku Tahunan** (Desember).
-2. **Papan Tender & Proyek Klien Aktif:** Subtab **`📑 Papan Tender Klien`** di menu *Misi* — pilih tim proyek lintas HQ & cabang, kejar poin target sebelum tenggat untuk bonus kas besar + piala di Ruang Direktur (atau kena penalti bila gagal).
-3. **Forum / Serikat Karyawan Grup:** Aktif otomatis saat total karyawan HQ + cabang ≥ 12 orang (subtab **`✊ Forum & Serikat Grup`** di menu *Karyawan*). Negosiasi gaji tahunan, BPJS Plus, WFH Jumat, hingga dana rekreasi — kepuasan di bawah 35% memicu **Mogok Kerja Serentak** (`-35%` omzet).
-4. **Masa Probation (Kontrak Percobaan 3 Hari):** Karyawan baru menjalani 3 hari masa percobaan; setelah selesai muncul badge **`📝 PROBASI`** untuk memilih **Angkat Tetap** atau **Tidak Diperpanjang** (0 penalti reputasi).
-5. **Mentoring, Sinergi Meja & Dinamika Cinlok / Kubu:** Karyawan senior (Lv.2+ / Skill ≥ 72) bisa menjadi **Mentor** (+2 Skill/hari untuk junior), rekan akrab yang duduk berdekatan dapat **Sinergi Meja (+4%–8% Prod)**, serta muncul dinamika **Cinlok (Cinta Lokasi)** & **Kubu Kantor**.
-6. **Kunjungan Fisik Klien VIP, Inspektor & Perwakilan Serikat:** NPC eksternal berjalan masuk & keluar melalui Pintu Resepsionis saat krisis audit, tender klien, atau perundingan serikat.
-7. **4 Mode Skenario Khusus (*Permainan Baru*):** *Karier Klasik*, **🔥 Selamatkan Perusahaan Nyaris Bangkrut**, **🚀 Balapan Ekspansi Nusantara (30 Hari)**, dan **👑 Sandbox Direktur Utama**.
-8. **Dekorasi Bebas per Ruangan (5 Item 2.5D) & 12 Achievement:** Pasang *Arcade Corner*, *Akuarium Tropis Lobby*, *Lemari Trofi Eksekutif*, *Sudut Tanaman Zen*, & *Neon Café Bar* di menu *Kantor*, plus koleksi 12 pencapaian di *Misi → Pencapaian*.
+## Pembaruan Utama v1.8.0
+1. **Rebalance Ekonomi Ketat:** Modal awal mode Klasik turun dari Rp 165 Jt / Rp 32 Jt HR menjadi **Rp 55 Jt Kas / Rp 15 Jt Anggaran HR**. Biaya ekspansi HQ, pembukaan cabang, dan operasional naik; margin pendapatan harian & hadiah tender diperketat (disertai bonus kecil Anggaran HR).
+2. **Syarat Karier Tanpa Batas Hari:** Naik jabatan dari *Magang HR* hingga **Direktur Utama Grup** tidak lagi terkunci jumlah hari, melainkan ditentukan oleh **Kas Perusahaan Likuid**, **Sisa Anggaran HRD**, **Audit Dokumen Cabang**, **Kualitas Evaluasi**, dan **Kondisi Bersih Grup** (Direktur: **Rp 700 Jt Kas, Rp 85 Jt Anggaran HR, Tahap 3, 4 entitas, 0 cabang rugi/mogok/audit tertunda**, serta lulus **Sidang Dewan Direksi 4 kasus min. 3/4 benar**).
+3. **6 Mekanik Anti-Spam Cabang:**
+   - **Soft Opening (J-Curve 7 Hari):** Hari 1–3 omzet 30%, Hari 4–6 omzet 62%, sementara biaya tetap & gaji tetap keluar penuh.
+   - **Span of Control HQ:** Membuka cabang melebihi kapasitas pengawasan HQ menambah beban *overhead* koordinasi **+16%/cabang berlebih** & menekan produktivitas **-4/cabang**.
+   - **Expansion Gate:** Cabang baru terkunci selama ada cabang yang masih *soft opening*, merugi, kesehatan < 72%, berisu aktif, atau masih ada dokumen audit absensi tertunggak.
+   - **Payroll Riil Cabang:** Gaji tiap staf cabang benar-benar dipotong dalam *payroll* mingguan grup.
+   - **Onboarding Dip & Efek Domino:** Rekrutmen cabang memberi jeda adaptasi sementara (-3 prod, lalu +6 setelah selesai), dan isu cabang yang dibiarkan >= 3 hari menjatuhkan reputasi grup serta moral cabang lain.
+   - **Penalti Cabang Rugi di Leaderboard:** Skor konglomerasi menghukum cabang merugi (-240) dan cabang berlebih di luar *span of control* (-85).
+4. **Meja Dokumen & Audit Absensi Cabang HQ (Subtab `Dokumen HQ`):** Cabang mengirim **Audit Absensi & Klaim Lembur** (menemukan lembur fiktif menghemat kas & memberi bonus Anggaran HR!), **Evaluasi Kontrak PKWT**, **Pengajuan Cuti & Disiplin**, serta **Proposal Dana Fasilitas**, ditambah fitur **Ganti HR Lead Cabang (Rp 4,5 Jt HR)**.
+5. **Kotak Masuk HRD Terpadu & UI Rapi:** 5 banner peringatan kanan digabung menjadi **1 Widget Kotak Masuk HRD** (Krisis Darurat bertimer tetap mencolok terpisah), panel Backup JSON/Teks dirapikan ke submenu lipat *Backup Darurat*, dan **14 Achievement** (2 baru: *Auditor Tajam HQ* & *Ekspansi Disiplin*).
 
 ---
 
-## Cara Update APK Tanpa Uninstall (Seperti ArtaVault)
-Agar Android mau menimpa aplikasi langsung (**Update** tanpa uninstall & tanpa menghapus save), 3 syarat harus identik di setiap versi:
+## Cara Update APK Tanpa Uninstall (In-Place Update)
+Agar HP Android bisa langsung menekan tombol **Update** tanpa uninstall & tanpa menghapus progres:
 1. **`applicationId` tetap sama:** `com.rizaldinervin.hrdsimulator`.
-2. **Sertifikat tanda tangan (*keystore*) tetap sama:** v1.7.0 memakai **file `signing/hrd-fixed-debug.jks` yang persis sama dengan v1.6.0** (dan workflow juga mendukung GitHub Secret `KEYSTORE_BASE64` seperti ArtaVault).
-3. **`versionCode` selalu lebih tinggi:** v1.7.0 otomatis naik ke `10700 + GITHUB_RUN_NUMBER` (lebih tinggi dari v1.6.0 `10600+`).
+2. **Keystore tanda tangan identik:** `signing/hrd-fixed-debug.jks` tetap identik dengan v1.6.0 dan v1.7.0 (workflow juga tetap mendukung GitHub Secret `KEYSTORE_BASE64`).
+3. **`versionCode` otomatis lebih tinggi:** `10800 + GITHUB_RUN_NUMBER` (di atas v1.7.0 `10700+`).
 
-**Alur transisi:**
-- Jika di HP sudah terpasang **v1.6.0** (yang dibangun memakai `signing/hrd-fixed-debug.jks`), APK **v1.7.0** langsung muncul tombol **Update** tanpa uninstall!
-- Jika di HP masih terpasang **v1.4.0/v1.5.0**, salin dulu **Kode Backup Teks** di menu *Pengaturan*, lakukan **1 kali install ulang terakhir** ke v1.7.0, lalu tempel kode save kembali. Semua versi berikutnya (v1.8.0, v1.9.0, dst.) tinggal ketuk **Update**!
+**Penting saat push ke GitHub:** Pastikan `.github/workflows/build-apk.yml`, `signing/hrd-fixed-debug.jks`, `package.json`, `scripts/patch-android.js`, `resources/`, dan `www/` ikut ter-commit agar nama artifact otomatis menjadi **`HRD-Simulator-v1.8.0.apk`**.
+Progres simpanan lama dari v1.6.0 / v1.7.0 otomatis dimigrasi saat dimuat (nilai *base revenue/cost* cabang disesuaikan ke skala v1.8.0 agar tidak terkena *double-charge* payroll).
